@@ -33,6 +33,7 @@ public class Workflow {
     @Column(name = "webhook_secret")
     private String webhookSecret;
 
+    @Builder.Default
     @Column(name = "transform_mode", nullable = false, length = 20)
     private String transformMode = "TEMPLATE"; // TEMPLATE or AI
 
@@ -48,9 +49,11 @@ public class Workflow {
     @Column(name = "target_headers", columnDefinition = "TEXT")
     private String targetHeaders; // Encrypted JSON string
 
+    @Builder.Default
     @Column(name = "rate_limit_per_min", nullable = false)
     private Integer rateLimitPerMin = 30;
 
+    @Builder.Default
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 

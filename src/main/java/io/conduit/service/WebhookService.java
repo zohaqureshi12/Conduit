@@ -7,10 +7,17 @@ import io.conduit.repository.WorkflowRepository;
 import io.conduit.security.SsrfValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -22,65 +29,103 @@ public class WebhookService {
     private final WorkflowRepository workflowRepository;
     private final ExecutionLogRepository executionLogRepository;
     private final SsrfValidator ssrfValidator;
-    private final RestClient restClient = RestClient.create();
+    private final ObjectMapper objectMapper;
+    private final RestClient restClient = buildRestClient();
+
+    private static RestClient buildRestClient() {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(Duration.ofSeconds(5));
+        return RestClient.builder().requestFactory(factory).build();
+    }
 
     public ResponseEntity<String> processWebhook(String endpointToken, String rawPayload) {
         long startTime = System.currentTimeMillis();
         String executionUuid = UUID.randomUUID().toString();
 
-        // 1. Find workflow by endpoint token
-        Workflow workflow = workflowRepository.findByEndpointToken(endpointToken)
-                .orElse(null);
-
+        // 1. Find workflow (same response for unknown and inactive)
+        Workflow workflow = workflowRepository.findByEndpointToken(endpointToken).orElse(null);
         if (workflow == null || !workflow.getIsActive()) {
-            log.warn("Webhook received for invalid or inactive token: {}", endpointToken);
+            log.warn("Webhook rejected: unknown or inactive token");
             return ResponseEntity.status(404).body("Workflow not found or inactive");
         }
 
-        // 2. Perform SSRF Safety Check
+        // 2. Payload must be valid JSON (stored in a jsonb column)
+        if (!isValidJson(rawPayload)) {
+            log.warn("Webhook rejected: invalid JSON. workflowId={}", workflow.getId());
+            return ResponseEntity.status(400).body("Payload must be valid JSON");
+        }
+
+        // 3. SSRF check
         if (!ssrfValidator.isSafeUrl(workflow.getTargetUrl())) {
-            log.error("SSRF Blocked: Workflow ID {} tried to target unsafe URL: {}", workflow.getId(), workflow.getTargetUrl());
-            saveExecutionLog(workflow, executionUuid, rawPayload, "DLQ_FAILED", 0,
-                    "Blocked by SSRF protection: Target URL resolves to a restricted network.", startTime);
+            log.error("SSRF blocked. workflowId={} executionUuid={}", workflow.getId(), executionUuid);
+            saveExecutionLog(workflow, executionUuid, rawPayload, "DLQ_FAILED", null,
+                    "Blocked by SSRF protection", startTime);
             return ResponseEntity.status(400).body("Target URL violates security policy");
         }
 
-        // 3. Forward Webhook to Target URL (Synchronous MVP)
-        int statusCode = 500;
-        String status = "DELIVERED";
+        // 4. Deliver (synchronous MVP)
+        Integer statusCode = null;
+        String status;
         String errorMessage = null;
 
         try {
             var response = restClient.post()
                     .uri(workflow.getTargetUrl())
-                    .header("Content-Type", "application/json")
+                    .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Conduit-Execution-Id", executionUuid)
                     .body(rawPayload)
                     .retrieve()
                     .toBodilessEntity();
 
             statusCode = response.getStatusCode().value();
-            if (statusCode >= 400) {
-                status = "RETRYING";
+            if (response.getStatusCode().is2xxSuccessful()) {
+                status = "DELIVERED";
+            } else {
+                status = "DLQ_FAILED";
+                errorMessage = "Target responded with HTTP " + statusCode;
             }
-        } catch (Exception e) {
-            log.error("Failed to deliver webhook to target URL: {}", workflow.getTargetUrl(), e);
+        } catch (RestClientResponseException e) {
+            statusCode = e.getStatusCode().value();
             status = "DLQ_FAILED";
-            errorMessage = e.getMessage();
+            errorMessage = "Target responded with HTTP " + statusCode;
+        } catch (Exception e) {
+            status = "DLQ_FAILED";
+            errorMessage = "Delivery failed: " + e.getClass().getSimpleName();
         }
 
-        // 4. Save Execution Log
+        if (!"DELIVERED".equals(status)) {
+            // Do not log the exception object: its message can contain the target URL (a secret).
+            log.error("Delivery failed. workflowId={} executionUuid={} error={}",
+                    workflow.getId(), executionUuid, errorMessage);
+        }
+
+        // 5. Save execution log
         saveExecutionLog(workflow, executionUuid, rawPayload, status, statusCode, errorMessage, startTime);
 
-        if (status.equals("DELIVERED")) {
+        if ("DELIVERED".equals(status)) {
             return ResponseEntity.ok("Webhook processed successfully");
-        } else {
-            return ResponseEntity.status(502).body("Webhook delivery failed: " + errorMessage);
+        }
+        return ResponseEntity.status(502)
+                .body("Webhook delivery failed (execution " + executionUuid + ")");
+    }
+
+    private boolean isValidJson(String payload) {
+        if (payload == null || payload.isBlank()) {
+            return false;
+        }
+        try {
+            return !objectMapper.readTree(payload).isMissingNode();
+        } catch (JacksonException e) {
+            return false;
         }
     }
 
     private void saveExecutionLog(Workflow workflow, String uuid, String payload, String status,
-                                  int httpStatus, String error, long startTime) {
+                                  Integer httpStatus, String error, long startTime) {
         long latency = System.currentTimeMillis() - startTime;
 
         ExecutionLog logEntry = ExecutionLog.builder()
