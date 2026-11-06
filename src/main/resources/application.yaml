@@ -1,3 +1,21 @@
 spring:
   application:
     name: conduit
+  datasource:
+    url: jdbc:postgresql://localhost:5433/conduit_db
+    username: conduit_user
+    password: conduit_password
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: 8080
