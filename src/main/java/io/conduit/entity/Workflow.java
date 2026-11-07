@@ -46,6 +46,10 @@ public class Workflow {
     @Column(name = "target_url", nullable = false, length = 2048)
     private String targetUrl;
 
+    @Builder.Default
+    @Column(name = "target_type", nullable = false, length = 20)
+    private String targetType = "GENERIC"; // DISCORD, SLACK or GENERIC
+
     @Column(name = "target_headers", columnDefinition = "TEXT")
     private String targetHeaders; // Encrypted JSON string
 
