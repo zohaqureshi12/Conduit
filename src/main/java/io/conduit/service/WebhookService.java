@@ -5,6 +5,8 @@ import io.conduit.entity.Workflow;
 import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.repository.WorkflowRepository;
 import io.conduit.security.SsrfValidator;
+import io.conduit.template.DestinationFormatter;   // NEW
+import io.conduit.template.TemplateEngine;         // NEW
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -30,6 +32,8 @@ public class WebhookService {
     private final ExecutionLogRepository executionLogRepository;
     private final SsrfValidator ssrfValidator;
     private final ObjectMapper objectMapper;
+    private final TemplateEngine templateEngine;            // NEW
+    private final DestinationFormatter destinationFormatter; // NEW
     private final RestClient restClient = buildRestClient();
 
     private static RestClient buildRestClient() {
@@ -62,12 +66,16 @@ public class WebhookService {
         // 3. SSRF check
         if (!ssrfValidator.isSafeUrl(workflow.getTargetUrl())) {
             log.error("SSRF blocked. workflowId={} executionUuid={}", workflow.getId(), executionUuid);
-            saveExecutionLog(workflow, executionUuid, rawPayload, "DLQ_FAILED", null,
+            saveExecutionLog(workflow, executionUuid, rawPayload, null, "DLQ_FAILED", null,
                     "Blocked by SSRF protection", startTime);
             return ResponseEntity.status(400).body("Target URL violates security policy");
         }
 
-        // 4. Deliver (synchronous MVP)
+        // 4. NEW: build the message text and the destination body
+        String text = buildText(workflow, rawPayload);
+        String body = destinationFormatter.format(workflow.getTargetType(), text);
+
+        // 5. Deliver (synchronous MVP)
         Integer statusCode = null;
         String status;
         String errorMessage = null;
@@ -77,7 +85,7 @@ public class WebhookService {
                     .uri(workflow.getTargetUrl())
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Conduit-Execution-Id", executionUuid)
-                    .body(rawPayload)
+                    .body(body) // CHANGED: send the formatted body, not the raw payload
                     .retrieve()
                     .toBodilessEntity();
 
@@ -103,14 +111,23 @@ public class WebhookService {
                     workflow.getId(), executionUuid, errorMessage);
         }
 
-        // 5. Save execution log
-        saveExecutionLog(workflow, executionUuid, rawPayload, status, statusCode, errorMessage, startTime);
+        // 6. Save execution log
+        saveExecutionLog(workflow, executionUuid, rawPayload, body, status, statusCode, errorMessage, startTime);
 
         if ("DELIVERED".equals(status)) {
             return ResponseEntity.ok("Webhook processed successfully");
         }
         return ResponseEntity.status(502)
                 .body("Webhook delivery failed (execution " + executionUuid + ")");
+    }
+
+    // NEW: template if the workflow has one, otherwise the payload itself as text
+    private String buildText(Workflow workflow, String rawPayload) {
+        String template = workflow.getTemplate();
+        if (template == null || template.isBlank()) {
+            return rawPayload;
+        }
+        return templateEngine.render(template, rawPayload);
     }
 
     private boolean isValidJson(String payload) {
@@ -124,8 +141,8 @@ public class WebhookService {
         }
     }
 
-    private void saveExecutionLog(Workflow workflow, String uuid, String payload, String status,
-                                  Integer httpStatus, String error, long startTime) {
+    private void saveExecutionLog(Workflow workflow, String uuid, String payload, String transformed,
+                                  String status, Integer httpStatus, String error, long startTime) {
         long latency = System.currentTimeMillis() - startTime;
 
         ExecutionLog logEntry = ExecutionLog.builder()
@@ -134,6 +151,7 @@ public class WebhookService {
                 .status(status)
                 .transformMode(workflow.getTransformMode())
                 .rawPayload(payload)
+                .transformedPayload(transformed) // NEW
                 .httpStatusCode(httpStatus)
                 .errorMessage(error)
                 .attemptCount(1)
