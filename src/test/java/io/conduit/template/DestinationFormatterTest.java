@@ -15,7 +15,9 @@ class DestinationFormatterTest {
 
     @Test
     void discordUsesContentField() {
-        assertEquals("{\"content\":\"hello\"}", formatter.format("DISCORD", "hello"));
+        // CHANGED: read the JSON and check the "content" field by name
+        JsonNode parsed = mapper.readTree(formatter.format("DISCORD", "hello"));
+        assertEquals("hello", parsed.get("content").asString());
     }
 
     @Test
@@ -46,7 +48,9 @@ class DestinationFormatterTest {
 
     @Test
     void nullTextBecomesEmptyString() {
-        assertEquals("{\"content\":\"\"}", formatter.format("DISCORD", null));
+        // CHANGED: read the JSON and check that "content" is an empty text
+        JsonNode parsed = mapper.readTree(formatter.format("DISCORD", null));
+        assertEquals("", parsed.get("content").asString());
     }
 
     @Test

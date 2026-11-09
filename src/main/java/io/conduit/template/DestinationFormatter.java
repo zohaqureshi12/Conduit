@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
 import java.util.Map;
 
 @Component
@@ -17,7 +18,7 @@ public class DestinationFormatter {
     public String format(String targetType, String text) {
         String safeText = text == null ? "" : text;
         return switch (targetType) {
-            case "DISCORD" -> toJson("content", truncate(safeText, DISCORD_MAX_LENGTH));
+            case "DISCORD" -> toDiscordJson(truncate(safeText, DISCORD_MAX_LENGTH)); // CHANGED
             case "SLACK", "GENERIC" -> toJson("text", safeText);
             default -> throw new IllegalArgumentException("Unknown target type: " + targetType);
         };
@@ -25,6 +26,14 @@ public class DestinationFormatter {
 
     private String toJson(String field, String value) {
         return objectMapper.writeValueAsString(Map.of(field, value));
+    }
+
+    // NEW: Discord body with an empty "parse" list, so Discord pings nobody
+    private String toDiscordJson(String content) {
+        Map<String, Object> body = Map.of(
+                "content", content,
+                "allowed_mentions", Map.of("parse", List.of()));
+        return objectMapper.writeValueAsString(body);
     }
 
     private String truncate(String text, int max) {
