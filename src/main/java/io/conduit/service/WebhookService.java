@@ -4,9 +4,10 @@ import io.conduit.entity.ExecutionLog;
 import io.conduit.entity.Workflow;
 import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.repository.WorkflowRepository;
+import io.conduit.security.OutputSanitizer;          // NEW SANITIZER
 import io.conduit.security.SsrfValidator;
-import io.conduit.template.DestinationFormatter;   // NEW
-import io.conduit.template.TemplateEngine;         // NEW
+import io.conduit.template.DestinationFormatter;
+import io.conduit.template.TemplateEngine;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -32,8 +33,9 @@ public class WebhookService {
     private final ExecutionLogRepository executionLogRepository;
     private final SsrfValidator ssrfValidator;
     private final ObjectMapper objectMapper;
-    private final TemplateEngine templateEngine;            // NEW
-    private final DestinationFormatter destinationFormatter; // NEW
+    private final TemplateEngine templateEngine;
+    private final DestinationFormatter destinationFormatter;
+    private final OutputSanitizer outputSanitizer;       // NEW SANITIZER
     private final RestClient restClient = buildRestClient();
 
     private static RestClient buildRestClient() {
@@ -71,8 +73,8 @@ public class WebhookService {
             return ResponseEntity.status(400).body("Target URL violates security policy");
         }
 
-        // 4. NEW: build the message text and the destination body
-        String text = buildText(workflow, rawPayload);
+        // 4. Build the message text, clean it, then put it in the destination format
+        String text = outputSanitizer.sanitize(buildText(workflow, rawPayload)); // NEW SANITIZER
         String body = destinationFormatter.format(workflow.getTargetType(), text);
 
         // 5. Deliver (synchronous MVP)
@@ -85,7 +87,7 @@ public class WebhookService {
                     .uri(workflow.getTargetUrl())
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Conduit-Execution-Id", executionUuid)
-                    .body(body) // CHANGED: send the formatted body, not the raw payload
+                    .body(body)
                     .retrieve()
                     .toBodilessEntity();
 
@@ -121,7 +123,7 @@ public class WebhookService {
                 .body("Webhook delivery failed (execution " + executionUuid + ")");
     }
 
-    // NEW: template if the workflow has one, otherwise the payload itself as text
+    // Template if the workflow has one, otherwise the payload itself as text
     private String buildText(Workflow workflow, String rawPayload) {
         String template = workflow.getTemplate();
         if (template == null || template.isBlank()) {
@@ -151,7 +153,7 @@ public class WebhookService {
                 .status(status)
                 .transformMode(workflow.getTransformMode())
                 .rawPayload(payload)
-                .transformedPayload(transformed) // NEW
+                .transformedPayload(transformed)
                 .httpStatusCode(httpStatus)
                 .errorMessage(error)
                 .attemptCount(1)
