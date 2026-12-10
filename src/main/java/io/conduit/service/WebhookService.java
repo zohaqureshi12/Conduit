@@ -4,6 +4,7 @@ import io.conduit.entity.ExecutionLog;
 import io.conduit.entity.Workflow;
 import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.repository.WorkflowRepository;
+import io.conduit.security.HmacVerifier;
 import io.conduit.security.OutputSanitizer;          // NEW SANITIZER
 import io.conduit.security.RateLimitDecision;
 import io.conduit.security.SsrfValidator;
@@ -23,6 +24,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -52,7 +54,7 @@ public class WebhookService {
         return RestClient.builder().requestFactory(factory).build();
     }
 
-    public ResponseEntity<String> processWebhook(String endpointToken, String rawPayload) {
+    public ResponseEntity<String> processWebhook(String endpointToken, byte[] rawBody, String signatureHeader) {
         long startTime = System.currentTimeMillis();
         String executionUuid = UUID.randomUUID().toString();
 
@@ -71,6 +73,21 @@ public class WebhookService {
                     .header(HttpHeaders.RETRY_AFTER, String.valueOf(rateLimit.retryAfterSeconds()))
                     .body("Too many requests");
         }
+
+        // 1c. HMAC signature, only when the workflow has a secret. Checked over the raw bytes.
+        // One response for every failure, so callers cannot tell which check failed.
+        // Never log the secret, the signature or the header value.
+        String secret = workflow.getWebhookSecret();
+        if (secret != null && !secret.isBlank()
+                && !HmacVerifier.verify(secret, rawBody, signatureHeader)) {
+            log.warn("Webhook rejected: invalid signature. workflowId={}", workflow.getId());
+            return ResponseEntity.status(401)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body("Invalid signature");
+        }
+
+        // Decode only after verification. Invalid UTF-8 bytes become U+FFFD (lenient, by choice).
+        String rawPayload = new String(rawBody, StandardCharsets.UTF_8);
 
         // 2. Payload must be valid JSON (stored in a jsonb column)
         if (!isValidJson(rawPayload)) {
