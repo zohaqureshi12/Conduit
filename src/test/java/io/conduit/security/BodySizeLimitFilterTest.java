@@ -25,6 +25,8 @@ class BodySizeLimitFilterTest {
         filter.doFilter(request, response, chain);
 
         assertEquals(413, response.getStatus());
+        assertEquals("Body too large", response.getContentAsString());
+        assertEquals("text/plain;charset=UTF-8", response.getContentType());
         assertNull(chain.getRequest()); // controller must NOT be reached
     }
 
@@ -97,5 +99,6 @@ class BodySizeLimitFilterTest {
         filter.doFilter(request, response, readingChain);
 
         assertEquals(413, response.getStatus());
+        assertEquals("Body too large", response.getContentAsString());
     }
 }

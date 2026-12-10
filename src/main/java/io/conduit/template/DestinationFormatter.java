@@ -40,6 +40,12 @@ public class DestinationFormatter {
         if (text.length() <= max) {
             return text;
         }
-        return text.substring(0, max - 3) + "...";
+        int cut = max - 3;
+        // Emoji and other characters outside the basic range take two Java chars (a surrogate pair).
+        // Cutting between the two leaves half a character, so cut one char earlier instead.
+        if (Character.isHighSurrogate(text.charAt(cut - 1))) {
+            cut--;
+        }
+        return text.substring(0, cut) + "...";
     }
 }

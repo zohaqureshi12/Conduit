@@ -87,6 +87,7 @@ class WebhookBodySizeIntegrationTest {
         HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString());
 
         assertEquals(413, res.statusCode());
+        assertEquals("Body too large", res.body());
         assertEquals(0, logRows());
     }
 
@@ -101,6 +102,7 @@ class WebhookBodySizeIntegrationTest {
         HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString());
 
         assertEquals(413, res.statusCode());
+        assertEquals("Body too large", res.body());
         assertEquals(0, logRows());
     }
 }

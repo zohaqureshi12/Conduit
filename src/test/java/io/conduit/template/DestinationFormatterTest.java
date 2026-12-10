@@ -47,6 +47,22 @@ class DestinationFormatterTest {
     }
 
     @Test
+    void discordCutNeverSplitsAnEmoji() {
+        String emoji = "😀"; // one emoji = two Java chars (high + low surrogate)
+
+        // Emoji at indexes 1996-1997: the normal cut (1997) would land between its two halves.
+        String straddling = "a".repeat(1996) + emoji + "b".repeat(100);
+        String cut = mapper.readTree(formatter.format("DISCORD", straddling)).get("content").asString();
+        assertEquals("a".repeat(1996) + "...", cut); // emoji dropped whole, 1999 chars
+
+        // Emoji at indexes 1995-1996: fits entirely before the cut, so it is kept.
+        String fitting = "a".repeat(1995) + emoji + "b".repeat(100);
+        String kept = mapper.readTree(formatter.format("DISCORD", fitting)).get("content").asString();
+        assertEquals("a".repeat(1995) + emoji + "...", kept);
+        assertEquals(2000, kept.length());
+    }
+
+    @Test
     void nullTextBecomesEmptyString() {
         // CHANGED: read the JSON and check that "content" is an empty text
         JsonNode parsed = mapper.readTree(formatter.format("DISCORD", null));

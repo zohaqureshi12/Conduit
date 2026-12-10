@@ -24,14 +24,25 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
                                     FilterChain chain) throws ServletException, IOException {
 
         if (request.getContentLengthLong() > maxBytes) {
-            response.setStatus(413);
+            reject(response);
             return;
         }
 
         try {
             chain.doFilter(new LimitedRequestWrapper(request, maxBytes), response);
         } catch (BodyTooLargeException e) {
-            response.setStatus(413);
+            reject(response);
         }
+    }
+
+    // Same status and body as BodyTooLargeAdvice, so both 413 paths look identical to the caller.
+    private static void reject(HttpServletResponse response) throws IOException {
+        if (response.isCommitted()) {
+            return; // headers already sent; nothing more we can change
+        }
+        response.reset(); // drop anything half-written by the code downstream
+        response.setStatus(413);
+        response.setContentType("text/plain;charset=UTF-8");
+        response.getWriter().write("Body too large");
     }
 }

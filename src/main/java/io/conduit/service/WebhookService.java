@@ -100,19 +100,23 @@ public class WebhookService {
             log.error("SSRF blocked. workflowId={} executionUuid={}", workflow.getId(), executionUuid);
             saveExecutionLog(workflow, executionUuid, rawPayload, null, "DLQ_FAILED", null,
                     "Blocked by SSRF protection", startTime);
-            return ResponseEntity.status(400).body("Target URL violates security policy");
+            // Same generic 502 as any delivery failure: the reason stays in the log row, not the response.
+            return deliveryFailed(executionUuid);
         }
 
-        // 4. Build the message text, clean it, then put it in the destination format
-        String text = outputSanitizer.sanitize(buildText(workflow, rawPayload)); // NEW SANITIZER
-        String body = destinationFormatter.format(workflow.getTargetType(), text);
-
-        // 5. Deliver (synchronous MVP)
         Integer statusCode = null;
         String status;
         String errorMessage = null;
+        String body = null;
 
+        // 4 + 5 share one try, so a bug in template/sanitize/format also ends as DLQ_FAILED + 502,
+        // never as a 500 with a framework stack trace.
         try {
+            // 4. Build the message text, clean it, then put it in the destination format
+            String text = outputSanitizer.sanitize(buildText(workflow, rawPayload)); // NEW SANITIZER
+            body = destinationFormatter.format(workflow.getTargetType(), text);
+
+            // 5. Deliver (synchronous MVP)
             var response = restClient.post()
                     .uri(workflow.getTargetUrl())
                     .contentType(MediaType.APPLICATION_JSON)
@@ -132,7 +136,8 @@ public class WebhookService {
             statusCode = e.getStatusCode().value();
             status = "DLQ_FAILED";
             errorMessage = "Target responded with HTTP " + statusCode;
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            // Class name only: exception messages can contain the target URL or payload data.
             status = "DLQ_FAILED";
             errorMessage = "Delivery failed: " + e.getClass().getSimpleName();
         }
@@ -149,6 +154,10 @@ public class WebhookService {
         if ("DELIVERED".equals(status)) {
             return ResponseEntity.ok("Webhook processed successfully");
         }
+        return deliveryFailed(executionUuid);
+    }
+
+    private static ResponseEntity<String> deliveryFailed(String executionUuid) {
         return ResponseEntity.status(502)
                 .body("Webhook delivery failed (execution " + executionUuid + ")");
     }
@@ -173,8 +182,20 @@ public class WebhookService {
         }
     }
 
+    // A failed save must not turn into a 500 with a stack trace (which could contain payload data).
+    // The response stays whatever the delivery outcome decided.
     private void saveExecutionLog(Workflow workflow, String uuid, String payload, String transformed,
                                   String status, Integer httpStatus, String error, long startTime) {
+        try {
+            persistExecutionLog(workflow, uuid, payload, transformed, status, httpStatus, error, startTime);
+        } catch (RuntimeException e) {
+            log.error("Execution log save failed. workflowId={} executionUuid={} error={}",
+                    workflow.getId(), uuid, e.getClass().getSimpleName());
+        }
+    }
+
+    private void persistExecutionLog(Workflow workflow, String uuid, String payload, String transformed,
+                                     String status, Integer httpStatus, String error, long startTime) {
         long latency = System.currentTimeMillis() - startTime;
 
         ExecutionLog logEntry = ExecutionLog.builder()

@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -29,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // @Transactional rolls back the user, workflow and any log rows after each test.
 //
 // Target URL is 127.0.0.1 on purpose: a request that gets past the HMAC and JSON checks
-// is then stopped by the SSRF guard (400 + one DLQ_FAILED row). That proves it was
+// is then stopped by the SSRF guard (generic 502 + one DLQ_FAILED row). That proves it was
 // accepted, without making a real network call.
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -38,7 +39,7 @@ class WebhookHmacIntegrationTest {
 
     private static final String SECRET = "test-secret-" + UUID.randomUUID();
     private static final String BODY = "{\"msg\":\"hello\"}";
-    private static final String SSRF_BLOCKED = "Target URL violates security policy";
+    private static final String DELIVERY_FAILED_PREFIX = "Webhook delivery failed (execution ";
 
     @Autowired
     private MockMvc mockMvc;
@@ -81,8 +82,8 @@ class WebhookHmacIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .header(HmacVerifier.HEADER_NAME, sign(SECRET, BODY))
                         .content(BODY))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string(SSRF_BLOCKED));
+                .andExpect(status().isBadGateway())
+                .andExpect(content().string(startsWith(DELIVERY_FAILED_PREFIX)));
 
         assertEquals(logsBefore + 1, executionLogRepository.count());
     }
@@ -124,8 +125,8 @@ class WebhookHmacIntegrationTest {
         mockMvc.perform(post("/hooks/" + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string(SSRF_BLOCKED));
+                .andExpect(status().isBadGateway())
+                .andExpect(content().string(startsWith(DELIVERY_FAILED_PREFIX)));
 
         assertEquals(logsBefore + 1, executionLogRepository.count());
     }
