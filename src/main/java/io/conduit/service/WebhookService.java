@@ -5,11 +5,14 @@ import io.conduit.entity.Workflow;
 import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.repository.WorkflowRepository;
 import io.conduit.security.OutputSanitizer;          // NEW SANITIZER
+import io.conduit.security.RateLimitDecision;
 import io.conduit.security.SsrfValidator;
+import io.conduit.security.WorkflowRateLimiter;
 import io.conduit.template.DestinationFormatter;
 import io.conduit.template.TemplateEngine;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -36,6 +39,7 @@ public class WebhookService {
     private final TemplateEngine templateEngine;
     private final DestinationFormatter destinationFormatter;
     private final OutputSanitizer outputSanitizer;       // NEW SANITIZER
+    private final WorkflowRateLimiter rateLimiter;
     private final RestClient restClient = buildRestClient();
 
     private static RestClient buildRestClient() {
@@ -57,6 +61,15 @@ public class WebhookService {
         if (workflow == null || !workflow.getIsActive()) {
             log.warn("Webhook rejected: unknown or inactive token");
             return ResponseEntity.status(404).body("Workflow not found or inactive");
+        }
+
+        // 1b. Rate limit per workflow. Rejected requests write no execution log.
+        RateLimitDecision rateLimit = rateLimiter.tryAcquire(workflow.getId());
+        if (!rateLimit.allowed()) {
+            log.warn("Webhook rejected: rate limited. workflowId={}", workflow.getId());
+            return ResponseEntity.status(429)
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(rateLimit.retryAfterSeconds()))
+                    .body("Too many requests");
         }
 
         // 2. Payload must be valid JSON (stored in a jsonb column)

@@ -23,3 +23,6 @@ server:
 conduit:
   ingest:
     max-body-bytes: 1048576
+  rate-limit:
+    capacity: 60
+    refill-per-second: 1
