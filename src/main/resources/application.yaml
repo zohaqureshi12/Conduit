@@ -7,6 +7,9 @@ spring:
     password: conduit_password
     driver-class-name: org.postgresql.Driver
     hikari:
+      # Fail fast: without this, a DB outage makes every request (and /readyz) wait 30 s
+      # for a connection, which can tie up all Tomcat threads.
+      connection-timeout: 3000
       data-source-properties:
         # pgjdbc: keep server error details (e.g. "Key (email)=(...) already exists") out of
         # exception messages, and so out of Hibernate's WARN log lines.
@@ -34,6 +37,39 @@ spring:
 
 server:
   port: 8080
+
+# Actuator. Full health report on a separate port bound to localhost only; the main port
+# gets just /livez and /readyz (status only).
+management:
+  server:
+    # Spring would also bind the env var MANAGEMENT_SERVER_PORT on its own; written out to show the default.
+    port: ${MANAGEMENT_SERVER_PORT:8081}
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      # Full details are fine here: this endpoint is only reachable on 127.0.0.1:<management port>.
+      show-details: always
+      show-components: always
+      probes:
+        enabled: true # already the default; written out to make the intent visible
+      group:
+        liveness:
+          # No db: a database outage must not make an orchestrator restart a healthy process.
+          include: livenessState
+          additional-path: "server:/livez"
+          # Groups inherit show-details from the endpoint above, so switch them off explicitly.
+          show-details: never
+          show-components: never
+        readiness:
+          # Our include replaces Boot's default list, so readinessState is listed again.
+          include: readinessState, db
+          additional-path: "server:/readyz"
+          show-details: never
+          show-components: never
 
 conduit:
   ingest:

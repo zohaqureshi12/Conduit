@@ -69,6 +69,9 @@
         <Logger name="org.apache.coyote.http11.Http11Processor" level="WARN"/>
         <!-- Logs resolved exception messages at WARN; those can contain request values (e.g. header values). -->
         <Logger name="org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver" level="ERROR"/>
+        <!-- Logs the exception object at WARN when the DB check fails. /readyz still shows 503,
+             and the error is visible on the localhost-only management port. -->
+        <Logger name="org.springframework.boot.jdbc.health.DataSourceHealthIndicator" level="ERROR"/>
 
         <Root level="INFO">
             <AppenderRef ref="Console"/>

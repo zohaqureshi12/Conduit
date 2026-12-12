@@ -81,6 +81,18 @@
 				</exclusion>
 			</exclusions>
 		</dependency>
+		<!-- Actuator: health endpoint, liveness/readiness probes (/livez, /readyz) and the
+		     management server on its own port. Brings spring-boot-health. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>org.springframework.boot</groupId>
+					<artifactId>spring-boot-starter-logging</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 		<!-- Log4j2 as the logging backend (code still logs via SLF4J). Every starter above
 		     and below excludes spring-boot-starter-logging, so Logback is not on the classpath. -->
 		<dependency>

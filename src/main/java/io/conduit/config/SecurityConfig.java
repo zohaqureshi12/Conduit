@@ -2,6 +2,8 @@ package io.conduit.config;
 
 import io.conduit.repository.UserRepository;
 import io.conduit.security.ApiKeyAuthenticationFilter;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -43,6 +45,12 @@ public class SecurityConfig {
                         .requestMatchers("/hooks/**").permitAll()
                         // Spring forwards unhandled errors to /error; blocking it would hide the real status.
                         .requestMatchers("/error").permitAll()
+                        // Liveness/readiness probes on the main port: status only, read-only.
+                        .requestMatchers(HttpMethod.GET, "/livez", "/readyz").permitAll()
+                        // The management server (own port, 127.0.0.1) reuses this filter chain. This matcher
+                        // only matches requests inside the management context when the ports differ, so it
+                        // opens nothing on the main port: /actuator/** there falls to authenticated() below.
+                        .requestMatchers(EndpointRequest.to(HealthEndpoint.class)).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                         // Managing API keys needs a logged-in user (JWT). A leaked API key must not be
                         // able to mint a new key or revoke the owner's key: API-key callers get 403.
