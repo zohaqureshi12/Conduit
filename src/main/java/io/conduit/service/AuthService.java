@@ -1,5 +1,6 @@
 package io.conduit.service;
 
+import io.conduit.dto.ApiKeyResponse;
 import io.conduit.dto.LoginRequest;
 import io.conduit.dto.RegisterRequest;
 import io.conduit.dto.RegisterResponse;
@@ -11,6 +12,7 @@ import io.conduit.exception.InvalidCredentialsException;
 import io.conduit.exception.InvalidTokenException;
 import org.hibernate.exception.ConstraintViolationException;
 import io.conduit.repository.UserRepository;
+import io.conduit.security.ApiKeys;
 import io.conduit.security.TokenIssuer;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -70,6 +72,22 @@ public class AuthService {
                 .map(user -> new UserResponse(user.getId(), user.getEmail()))
                 // A valid token for a deleted user must not work.
                 .orElseThrow(InvalidTokenException::new);
+    }
+
+    // Returns the plain key ONCE; only its SHA-256 hash is stored, so it can never be shown again.
+    // A user has at most one key: a new one replaces (and so invalidates) the old one.
+    @Transactional
+    public ApiKeyResponse createApiKey(Long userId) {
+        User user = userRepository.findById(userId).orElseThrow(InvalidTokenException::new);
+        String apiKey = ApiKeys.generate();
+        user.setApiKeyHash(ApiKeys.hash(apiKey));
+        return new ApiKeyResponse(apiKey);
+    }
+
+    @Transactional
+    public void revokeApiKey(Long userId) {
+        User user = userRepository.findById(userId).orElseThrow(InvalidTokenException::new);
+        user.setApiKeyHash(null);
     }
 
     // Postgres names the constraint from UNIQUE on users(email) in V1 "users_email_key".

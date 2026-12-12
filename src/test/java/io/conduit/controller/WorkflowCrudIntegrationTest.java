@@ -167,6 +167,22 @@ class WorkflowCrudIntegrationTest {
                 .hasValueSatisfying(w -> assertThat(w.getId()).isEqualTo(id));
     }
 
+    @Test
+    void timestampsAreUtcInCreateGetAndUpdateResponses() throws Exception {
+        String created = send(post(BASE), validBody()).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long id = ((Number) JsonPath.read(created, "$.id")).longValue();
+        String fetched = send(get(BASE + "/" + id), null).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String updated = send(put(BASE + "/" + id), validBody()).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+
+        for (String json : new String[]{created, fetched, updated}) {
+            assertThat((String) JsonPath.read(json, "$.createdAt")).endsWith("Z");
+            assertThat((String) JsonPath.read(json, "$.updatedAt")).endsWith("Z");
+        }
+    }
+
     // --- redaction ---
 
     @Test

@@ -1,5 +1,6 @@
 package io.conduit.controller;
 
+import io.conduit.dto.ApiKeyResponse;
 import io.conduit.dto.LoginRequest;
 import io.conduit.dto.RegisterRequest;
 import io.conduit.dto.RegisterResponse;
@@ -11,6 +12,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -40,5 +42,17 @@ public class AuthController {
     @GetMapping("/me")
     public UserResponse me(Authentication authentication) {
         return authService.me(CurrentUser.id(authentication));
+    }
+
+    // JWT only (SecurityConfig): an API-key caller gets 403 before reaching these.
+    @PostMapping("/api-key")
+    public ApiKeyResponse createApiKey(Authentication authentication) {
+        return authService.createApiKey(CurrentUser.id(authentication));
+    }
+
+    @DeleteMapping("/api-key")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeApiKey(Authentication authentication) {
+        authService.revokeApiKey(CurrentUser.id(authentication));
     }
 }
