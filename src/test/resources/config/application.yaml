@@ -1,0 +1,6 @@
+# Test-only settings. Spring Boot loads classpath:/config/application.yaml on top of
+# classpath:/application.yaml, so this only overrides the keys below.
+# This value is a fake, test-only HS256 key. Never use it anywhere real.
+conduit:
+  jwt:
+    secret: "TEST-ONLY-FAKE-JWT-SECRET-do-not-use-in-prod-0123456789"
