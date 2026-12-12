@@ -7,6 +7,7 @@ import io.conduit.exception.InvalidTokenException;
 import io.conduit.exception.UnsafeTargetUrlException;
 import io.conduit.exception.WorkflowLimitException;
 import io.conduit.exception.WorkflowNotFoundException;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 // JSON errors for the /api controllers only, so webhook responses stay exactly as they were.
+// Order 0: asked before UnhandledExceptionAdvice (lowest order), so these specific handlers win.
+@Order(0)
 @RestControllerAdvice(assignableTypes = {AuthController.class, WorkflowController.class})
 public class ApiExceptionHandler {
 

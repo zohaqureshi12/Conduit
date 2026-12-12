@@ -20,7 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.UUID;
 
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -39,7 +38,7 @@ class WebhookHmacIntegrationTest {
 
     private static final String SECRET = "test-secret-" + UUID.randomUUID();
     private static final String BODY = "{\"msg\":\"hello\"}";
-    private static final String DELIVERY_FAILED_PREFIX = "Webhook delivery failed (execution ";
+    private static final String DELIVERY_FAILED = "Webhook delivery failed";
 
     @Autowired
     private MockMvc mockMvc;
@@ -83,7 +82,7 @@ class WebhookHmacIntegrationTest {
                         .header(HmacVerifier.HEADER_NAME, sign(SECRET, BODY))
                         .content(BODY))
                 .andExpect(status().isBadGateway())
-                .andExpect(content().string(startsWith(DELIVERY_FAILED_PREFIX)));
+                .andExpect(content().string(DELIVERY_FAILED));
 
         assertEquals(logsBefore + 1, executionLogRepository.count());
     }
@@ -126,7 +125,7 @@ class WebhookHmacIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(BODY))
                 .andExpect(status().isBadGateway())
-                .andExpect(content().string(startsWith(DELIVERY_FAILED_PREFIX)));
+                .andExpect(content().string(DELIVERY_FAILED));
 
         assertEquals(logsBefore + 1, executionLogRepository.count());
     }

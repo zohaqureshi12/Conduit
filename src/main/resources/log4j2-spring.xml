@@ -64,6 +64,12 @@
         <Logger name="org.springframework" level="WARN"/>
         <Logger name="org.hibernate" level="WARN"/>
 
+        <!-- Leak guards (step 6.3). Each of these can echo request content into a log line. -->
+        <!-- Tomcat logs malformed request lines at INFO, including the request path (endpoint token). -->
+        <Logger name="org.apache.coyote.http11.Http11Processor" level="WARN"/>
+        <!-- Logs resolved exception messages at WARN; those can contain request values (e.g. header values). -->
+        <Logger name="org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver" level="ERROR"/>
+
         <Root level="INFO">
             <AppenderRef ref="Console"/>
             <AppenderRef ref="File"/>

@@ -1,6 +1,7 @@
 package io.conduit.controller;
 
 import io.conduit.security.BodyTooLargeException;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -8,6 +9,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+// Order 0: asked before UnhandledExceptionAdvice (lowest order), so these specific handlers win.
+@Order(0)
 @RestControllerAdvice
 public class BodyTooLargeAdvice {
 

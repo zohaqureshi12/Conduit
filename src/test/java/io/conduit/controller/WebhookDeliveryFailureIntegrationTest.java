@@ -22,7 +22,7 @@ import java.util.UUID;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.startsWith;
+import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -77,7 +77,7 @@ class WebhookDeliveryFailureIntegrationTest {
                         .content("{\"msg\":\"hello\"}"))
                 .andExpect(status().isBadGateway())
                 .andExpect(content().string(allOf(
-                        startsWith("Webhook delivery failed (execution "),
+                        equalTo("Webhook delivery failed"),
                         not(containsString(LEAKY_MESSAGE)),
                         not(containsString("Exception")),
                         not(containsString("\tat ")))));
@@ -87,6 +87,6 @@ class WebhookDeliveryFailureIntegrationTest {
                 .toList();
         assertEquals(1, rows.size());
         assertEquals("DLQ_FAILED", rows.get(0).getStatus());
-        assertEquals("Delivery failed: IllegalStateException", rows.get(0).getErrorMessage());
+        assertEquals("INTERNAL_ERROR", rows.get(0).getErrorMessage()); // fixed category, no exception text
     }
 }

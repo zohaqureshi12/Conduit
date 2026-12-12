@@ -103,11 +103,11 @@ public class WebhookService {
 
         // 3. SSRF check
         if (!ssrfValidator.isSafeUrl(workflow.getTargetUrl())) {
-            log.error("SSRF blocked. workflowId={} executionUuid={}", workflow.getId(), executionUuid);
+            log.error("SSRF blocked. workflowId={}", workflow.getId());
             saveExecutionLog(workflow, executionUuid, rawPayload, null, "DLQ_FAILED", null,
-                    "Blocked by SSRF protection", startTime);
+                    DeliveryErrorClassifier.SSRF_BLOCKED, startTime);
             // Same generic 502 as any delivery failure: the reason stays in the log row, not the response.
-            return deliveryFailed(executionUuid);
+            return deliveryFailed();
         }
 
         Integer statusCode = null;
@@ -136,22 +136,21 @@ public class WebhookService {
                 status = "DELIVERED";
             } else {
                 status = "DLQ_FAILED";
-                errorMessage = "Target responded with HTTP " + statusCode;
+                errorMessage = DeliveryErrorClassifier.forStatus(statusCode);
             }
         } catch (RestClientResponseException e) {
             statusCode = e.getStatusCode().value();
             status = "DLQ_FAILED";
-            errorMessage = "Target responded with HTTP " + statusCode;
+            errorMessage = DeliveryErrorClassifier.forStatus(statusCode);
         } catch (RuntimeException e) {
-            // Class name only: exception messages can contain the target URL or payload data.
+            // A fixed category, never the exception text: it can contain the target URL or payload data.
             status = "DLQ_FAILED";
-            errorMessage = "Delivery failed: " + e.getClass().getSimpleName();
+            errorMessage = DeliveryErrorClassifier.forException(e);
         }
 
         if (!"DELIVERED".equals(status)) {
-            // Do not log the exception object: its message can contain the target URL (a secret).
-            log.error("Delivery failed. workflowId={} executionUuid={} error={}",
-                    workflow.getId(), executionUuid, errorMessage);
+            // errorMessage is a fixed category, so it is safe to log.
+            log.error("Delivery failed. workflowId={} error={}", workflow.getId(), errorMessage);
         }
 
         // 6. Save execution log
@@ -160,12 +159,12 @@ public class WebhookService {
         if ("DELIVERED".equals(status)) {
             return ResponseEntity.ok("Webhook processed successfully");
         }
-        return deliveryFailed(executionUuid);
+        return deliveryFailed();
     }
 
-    private static ResponseEntity<String> deliveryFailed(String executionUuid) {
-        return ResponseEntity.status(502)
-                .body("Webhook delivery failed (execution " + executionUuid + ")");
+    // Fixed text: the caller can quote the X-Request-Id header, which equals the executionUuid.
+    private static ResponseEntity<String> deliveryFailed() {
+        return ResponseEntity.status(502).body("Webhook delivery failed");
     }
 
     // Template if the workflow has one, otherwise the payload itself as text
@@ -195,8 +194,8 @@ public class WebhookService {
         try {
             persistExecutionLog(workflow, uuid, payload, transformed, status, httpStatus, error, startTime);
         } catch (RuntimeException e) {
-            log.error("Execution log save failed. workflowId={} executionUuid={} error={}",
-                    workflow.getId(), uuid, e.getClass().getSimpleName());
+            log.error("Execution log save failed. workflowId={} error={}",
+                    workflow.getId(), e.getClass().getSimpleName());
         }
     }
 

@@ -143,7 +143,7 @@ class RequestIdIntegrationTest {
                 .setParameter("id", workflow.getId())
                 .getResultList();
         assertThat(rows).singleElement().satisfies(row -> assertThat(row.getExecutionUuid()).isEqualTo(id));
-        assertThat(response.getContentAsString()).contains(id); // the 502 body names the same execution
+        assertThat(response.getContentAsString()).isEqualTo("Webhook delivery failed"); // fixed text; the id is in the header
     }
 
     @Test
