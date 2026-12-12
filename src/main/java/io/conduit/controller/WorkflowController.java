@@ -51,6 +51,11 @@ public class WorkflowController {
         return workflowService.update(CurrentUser.id(auth), id, request);
     }
 
+    @PostMapping("/{id}/rotate-token")
+    public WorkflowResponse rotateToken(Authentication auth, @PathVariable Long id) {
+        return workflowService.rotateToken(CurrentUser.id(auth), id);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(Authentication auth, @PathVariable Long id) {

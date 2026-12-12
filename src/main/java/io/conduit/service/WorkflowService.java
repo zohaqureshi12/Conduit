@@ -92,6 +92,16 @@ public class WorkflowService {
         return WorkflowResponse.from(workflowRepository.saveAndFlush(workflow));
     }
 
+    // Replaces the endpoint token, e.g. after it leaked. The old /hooks/{token} URL stops working
+    // as soon as this commits, because ingest looks workflows up by token. The rate-limit bucket
+    // is keyed by workflow id, so it carries over unchanged.
+    @Transactional
+    public WorkflowResponse rotateToken(Long userId, Long workflowId) {
+        Workflow workflow = findOwned(userId, workflowId);
+        workflow.setEndpointToken(RandomTokens.generate());
+        return WorkflowResponse.from(workflowRepository.saveAndFlush(workflow));
+    }
+
     @Transactional
     public void delete(Long userId, Long workflowId) {
         // Its execution_logs go too (ON DELETE CASCADE in V1).
