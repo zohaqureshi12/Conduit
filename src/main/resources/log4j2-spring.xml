@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Log4j2 configuration, loaded by Spring Boot (the "-spring" suffix means Boot loads it
+  after its environment is ready, instead of Log4j2 picking it up too early on its own).
+  Application code still logs through SLF4J (@Slf4j); this file only decides where and how.
+-->
+<Configuration status="WARN">
+
+    <Properties>
+        <!-- Where log files go. Order: -DLOG_PATH system property (tests set target/logs),
+             then the LOG_PATH environment variable, then "logs". -->
+        <Property name="LOG_PATH">${sys:LOG_PATH:-${env:LOG_PATH:-logs}}</Property>
+
+        <!--
+          %d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}    ISO 8601 timestamp with offset, e.g. 2026-12-13T10:15:30.123+05:30
+                                              (XXX prints "Z" when the offset is zero)
+          %X{requestId}                       per-request id from the MDC (empty until it is set)
+          %c{1.}                              logger name with packages shortened (i.c.s.WebhookService)
+          %enc{...}{CRLF}                     writes CR/LF as the text \r \n, so a message (or an
+                                              exception message) cannot forge extra log lines
+          %notEmpty{ ...}                     adds " <stack trace>" only when the event has an exception
+        -->
+        <Property name="LOG_PATTERN">%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%X{requestId}] %c{1.} - %enc{%m}{CRLF}%notEmpty{ %enc{%ex}{CRLF}}%n</Property>
+    </Properties>
+
+    <Appenders>
+        <!-- follow="true": write to whatever System.out is at the moment of each write, not the stream
+             seen at startup. Tools that swap System.out (e.g. OutputCaptureExtension) then still see
+             the output. Spring Boot's own bundled Log4j2 configs do the same. -->
+        <Console name="Console" target="SYSTEM_OUT" follow="true">
+            <!-- alwaysWriteExceptions="false": otherwise Log4j2 appends a second, unencoded stack trace. -->
+            <PatternLayout pattern="${LOG_PATTERN}" alwaysWriteExceptions="false" charset="UTF-8"/>
+        </Console>
+
+        <RollingFile name="File"
+                     fileName="${LOG_PATH}/conduit.log"
+                     filePattern="${LOG_PATH}/conduit-%d{yyyy-MM-dd}-%i.log.gz">
+            <PatternLayout pattern="${LOG_PATTERN}" alwaysWriteExceptions="false" charset="UTF-8"/>
+            <Policies>
+                <!-- Start a new file every day OR when the current one reaches 10 MB. -->
+                <TimeBasedTriggeringPolicy interval="1"/>
+                <SizeBasedTriggeringPolicy size="10 MB"/>
+            </Policies>
+            <!-- max = files per day (%i). The default of 7 would overwrite files on a busy day. -->
+            <DefaultRolloverStrategy max="100">
+                <!-- Runs at each rollover. Only touches rolled .gz files, never the live conduit.log. -->
+                <Delete basePath="${LOG_PATH}" maxDepth="1">
+                    <IfFileName glob="conduit-*.log.gz">
+                        <IfAny>
+                            <IfLastModified age="7d"/>
+                            <IfAccumulatedFileSize exceeds="100 MB"/>
+                        </IfAny>
+                    </IfFileName>
+                </Delete>
+            </DefaultRolloverStrategy>
+        </RollingFile>
+    </Appenders>
+
+    <Loggers>
+        <Logger name="io.conduit" level="INFO"/>
+
+        <!-- Framework noise. org.hibernate also covers org.hibernate.SQL and
+             org.hibernate.orm.jdbc.bind, which could otherwise log bound values (e.g. secrets). -->
+        <Logger name="org.springframework" level="WARN"/>
+        <Logger name="org.hibernate" level="WARN"/>
+
+        <Root level="INFO">
+            <AppenderRef ref="Console"/>
+            <AppenderRef ref="File"/>
+        </Root>
+    </Loggers>
+</Configuration>
