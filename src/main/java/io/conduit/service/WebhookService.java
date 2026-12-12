@@ -54,9 +54,15 @@ public class WebhookService {
         return RestClient.builder().requestFactory(factory).build();
     }
 
-    public ResponseEntity<String> processWebhook(String endpointToken, byte[] rawBody, String signatureHeader) {
+    // requestId: the id RequestIdFilter gave this request; it becomes the executionUuid, so the
+    // X-Request-Id header, the log lines and the execution row all share one id.
+    // Passed in explicitly (never read from the MDC); null when called outside a web request.
+    public ResponseEntity<String> processWebhook(String endpointToken, byte[] rawBody, String signatureHeader,
+                                                 String requestId) {
         long startTime = System.currentTimeMillis();
-        String executionUuid = UUID.randomUUID().toString();
+        String executionUuid = (requestId == null || requestId.isBlank())
+                ? UUID.randomUUID().toString()
+                : requestId;
 
         // 1. Find workflow (same response for unknown and inactive)
         Workflow workflow = workflowRepository.findByEndpointToken(endpointToken).orElse(null);

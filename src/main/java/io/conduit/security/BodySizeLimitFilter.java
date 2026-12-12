@@ -1,5 +1,6 @@
 package io.conduit.security;
 
+import io.conduit.logging.RequestIdFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,7 +41,13 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
         if (response.isCommitted()) {
             return; // headers already sent; nothing more we can change
         }
+        // reset() also deletes every header, including the X-Request-Id set by RequestIdFilter.
+        // Keep that one so the 413 can still be matched to its log lines.
+        String requestId = response.getHeader(RequestIdFilter.HEADER);
         response.reset(); // drop anything half-written by the code downstream
+        if (requestId != null) {
+            response.setHeader(RequestIdFilter.HEADER, requestId);
+        }
         response.setStatus(413);
         response.setContentType("text/plain;charset=UTF-8");
         response.getWriter().write("Body too large");
