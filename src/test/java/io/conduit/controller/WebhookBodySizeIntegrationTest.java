@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Needs the Docker Postgres from docker-compose.yaml (port 5433).
 //
@@ -103,6 +104,7 @@ class WebhookBodySizeIntegrationTest {
 
         assertEquals(413, res.statusCode());
         assertEquals("Body too large", res.body());
+        assertTrue(res.headers().firstValue("Content-Type").orElse("").startsWith("text/plain"));
         assertEquals(0, logRows());
     }
 }

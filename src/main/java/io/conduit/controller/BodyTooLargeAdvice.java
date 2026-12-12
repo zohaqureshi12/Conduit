@@ -2,6 +2,7 @@ package io.conduit.controller;
 
 import io.conduit.security.BodyTooLargeException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -14,7 +15,9 @@ public class BodyTooLargeAdvice {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<String> handle(HttpMessageNotReadableException e) {
         if (e.getCause() instanceof BodyTooLargeException) {
-            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body("Body too large");
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body("Body too large");
         }
         return ResponseEntity.badRequest().body("Unreadable request body");
     }
