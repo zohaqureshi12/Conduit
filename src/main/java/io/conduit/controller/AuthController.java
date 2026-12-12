@@ -4,10 +4,14 @@ import io.conduit.dto.LoginRequest;
 import io.conduit.dto.RegisterRequest;
 import io.conduit.dto.RegisterResponse;
 import io.conduit.dto.TokenResponse;
+import io.conduit.dto.UserResponse;
+import io.conduit.security.CurrentUser;
 import io.conduit.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -30,5 +34,11 @@ public class AuthController {
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
+    }
+
+    // Spring Security has already validated the token before this runs.
+    @GetMapping("/me")
+    public UserResponse me(Authentication authentication) {
+        return authService.me(CurrentUser.id(authentication));
     }
 }

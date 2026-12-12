@@ -3,6 +3,8 @@ package io.conduit.controller;
 import io.conduit.dto.ApiError;
 import io.conduit.exception.EmailTakenException;
 import io.conduit.exception.InvalidCredentialsException;
+import io.conduit.exception.InvalidTokenException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -38,5 +40,13 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> invalidCredentials(InvalidCredentialsException e) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(ApiError.of("invalid_credentials", "Invalid email or password"));
+    }
+
+    @ExceptionHandler(InvalidTokenException.class)
+    public ResponseEntity<ApiError> invalidToken(InvalidTokenException e) {
+        // Same header Spring Security sends for a bad token, so clients handle both the same way.
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"")
+                .body(ApiError.of("invalid_token", "Token is no longer valid"));
     }
 }

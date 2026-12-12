@@ -4,9 +4,12 @@ import io.conduit.dto.LoginRequest;
 import io.conduit.dto.RegisterRequest;
 import io.conduit.dto.RegisterResponse;
 import io.conduit.dto.TokenResponse;
+import io.conduit.dto.UserResponse;
 import io.conduit.entity.User;
 import io.conduit.exception.EmailTakenException;
 import io.conduit.exception.InvalidCredentialsException;
+import io.conduit.exception.InvalidTokenException;
+import org.hibernate.exception.ConstraintViolationException;
 import io.conduit.repository.UserRepository;
 import io.conduit.security.TokenIssuer;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,6 +25,7 @@ import java.util.Optional;
 public class AuthService {
 
     private static final int BCRYPT_MAX_BYTES = 72;
+    private static final String EMAIL_UNIQUE_CONSTRAINT = "users_email_key";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -51,9 +55,31 @@ public class AuthService {
             // saveAndFlush so a race with a parallel register hits the UNIQUE constraint here.
             user = userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
-            throw new EmailTakenException();
+            // Only the email UNIQUE constraint means "taken"; any other violation is a real bug.
+            if (isEmailUniqueViolation(e)) {
+                throw new EmailTakenException();
+            }
+            throw e;
         }
         return new RegisterResponse(user.getId(), user.getEmail());
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse me(Long userId) {
+        return userRepository.findById(userId)
+                .map(user -> new UserResponse(user.getId(), user.getEmail()))
+                // A valid token for a deleted user must not work.
+                .orElseThrow(InvalidTokenException::new);
+    }
+
+    // Postgres names the constraint from UNIQUE on users(email) in V1 "users_email_key".
+    private static boolean isEmailUniqueViolation(DataIntegrityViolationException e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof ConstraintViolationException cve) {
+                return EMAIL_UNIQUE_CONSTRAINT.equalsIgnoreCase(cve.getConstraintName());
+            }
+        }
+        return false;
     }
 
     @Transactional(readOnly = true)
