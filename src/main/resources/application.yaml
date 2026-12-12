@@ -30,3 +30,5 @@ conduit:
     # No default on purpose: the app must not start without CONDUIT_JWT_SECRET.
     secret: ${CONDUIT_JWT_SECRET}
     ttl: 1h
+  workflows:
+    max-per-user: 10
