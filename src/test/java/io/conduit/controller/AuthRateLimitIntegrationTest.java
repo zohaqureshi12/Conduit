@@ -2,6 +2,8 @@ package io.conduit.controller;
 
 import io.conduit.entity.User;
 import io.conduit.repository.UserRepository;
+import io.conduit.security.TurnstileVerifier;
+import io.conduit.support.TestTurnstile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -62,6 +65,9 @@ class AuthRateLimitIntegrationTest {
     private UserRepository userRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    // Turnstile is not under test here: a mock's verify() does nothing, which means "pass".
+    @MockitoBean
+    private TurnstileVerifier turnstileVerifier;
 
     private static String newIp() {
         return "198.51.100." + NEXT_IP.getAndIncrement();
@@ -73,13 +79,16 @@ class AuthRateLimitIntegrationTest {
 
     private ResultActions send(String path, String ip, String email, String password,
                                String forwardedFor) throws Exception {
+        Map<String, String> body = path.endsWith("/register")
+                ? Map.of("email", email, "password", password, "turnstileToken", TestTurnstile.DUMMY_TOKEN)
+                : Map.of("email", email, "password", password);
         MockHttpServletRequestBuilder request = post(path)
                 .with(r -> {
                     r.setRemoteAddr(ip);
                     return r;
                 })
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password)));
+                .content(objectMapper.writeValueAsString(body));
         if (forwardedFor != null) {
             request.header("X-Forwarded-For", forwardedFor);
         }

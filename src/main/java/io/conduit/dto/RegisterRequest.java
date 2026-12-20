@@ -9,7 +9,9 @@ import java.nio.charset.StandardCharsets;
 
 public record RegisterRequest(
         @NotBlank @Email @Size(max = 255) String email,
-        @NotBlank @Size(min = 8, max = 72) String password
+        @NotBlank @Size(min = 8, max = 72) String password,
+        // Token from the Cloudflare Turnstile widget. Cloudflare documents 2048 characters as the maximum.
+        @NotBlank @Size(max = 2048) String turnstileToken
 ) {
 
     // BCrypt only uses the first 72 BYTES. @Size counts characters, and a non-ASCII

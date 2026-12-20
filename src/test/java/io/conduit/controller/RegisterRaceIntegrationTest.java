@@ -2,11 +2,14 @@ package io.conduit.controller;
 
 import io.conduit.entity.User;
 import io.conduit.repository.UserRepository;
+import io.conduit.security.TurnstileVerifier;
+import io.conduit.support.TestTurnstile;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +43,9 @@ class RegisterRaceIntegrationTest {
 
     @MockitoSpyBean
     private UserRepository userRepository;
+    // Same mock field as ApiKeyFilterRegistrationTest, so the two keep sharing one Spring context.
+    @MockitoBean
+    private TurnstileVerifier turnstileVerifier;
 
     @Test
     void uniqueViolationOnEmailGives409() throws Exception {
@@ -50,7 +56,8 @@ class RegisterRaceIntegrationTest {
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                Map.of("email", email, "password", "correct-horse-battery"))))
+                                Map.of("email", email, "password", "correct-horse-battery",
+                                        "turnstileToken", TestTurnstile.DUMMY_TOKEN))))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error").value("email_taken"));
 

@@ -3,6 +3,8 @@ package io.conduit.controller;
 import com.jayway.jsonpath.JsonPath;
 import io.conduit.entity.User;
 import io.conduit.repository.UserRepository;
+import io.conduit.security.TurnstileVerifier;
+import io.conduit.support.TestTurnstile;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,6 +12,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +49,10 @@ class AuthIntegrationTest {
     @Autowired
     private JwtDecoder jwtDecoder;
 
+    // Turnstile is not under test here: a mock's verify() does nothing, which means "pass".
+    @MockitoBean
+    private TurnstileVerifier turnstileVerifier;
+
     private static String uniqueEmail() {
         return "auth-" + UUID.randomUUID() + "@example.test";
     }
@@ -57,7 +64,8 @@ class AuthIntegrationTest {
     }
 
     private ResultActions register(String email, String password) throws Exception {
-        return postJson("/api/auth/register", Map.of("email", email, "password", password));
+        return postJson("/api/auth/register",
+                Map.of("email", email, "password", password, "turnstileToken", TestTurnstile.DUMMY_TOKEN));
     }
 
     private ResultActions login(String email, String password) throws Exception {

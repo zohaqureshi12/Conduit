@@ -13,6 +13,12 @@ spring:
 conduit:
   jwt:
     secret: "TEST-ONLY-FAKE-JWT-SECRET-do-not-use-in-prod-0123456789"
+  turnstile:
+    # Cloudflare's published always-pass test secret (not a real key).
+    secret-key: 1x0000000000000000000000000000000AA
+    # Nothing listens on port 1: a test that forgets to mock TurnstileVerifier gets 503 instead of
+    # calling the real Cloudflare over the internet.
+    verify-url: http://localhost:1/siteverify
   # Every test calls from 127.0.0.1 and cached Spring contexts share one limiter, so the real limits
   # would make unrelated tests fail with 429. AuthRateLimitIntegrationTest sets low limits for itself.
   auth:

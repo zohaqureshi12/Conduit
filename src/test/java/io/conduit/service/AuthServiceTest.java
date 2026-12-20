@@ -4,6 +4,7 @@ import io.conduit.dto.RegisterRequest;
 import io.conduit.exception.EmailTakenException;
 import io.conduit.repository.UserRepository;
 import io.conduit.security.TokenIssuer;
+import io.conduit.support.TestTurnstile;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,7 +33,8 @@ class AuthServiceTest {
     void emailUniqueViolationBecomesEmailTaken() {
         when(userRepository.saveAndFlush(any())).thenThrow(violation("users_email_key"));
 
-        assertThatThrownBy(() -> authService.register(new RegisterRequest("a@example.test", "correct-horse")))
+        assertThatThrownBy(() -> authService.register(
+                new RegisterRequest("a@example.test", "correct-horse", TestTurnstile.DUMMY_TOKEN)))
                 .isInstanceOf(EmailTakenException.class);
     }
 
@@ -40,7 +42,8 @@ class AuthServiceTest {
     void otherViolationIsNotReportedAsEmailTaken() {
         when(userRepository.saveAndFlush(any())).thenThrow(violation("users_api_key_hash_key"));
 
-        assertThatThrownBy(() -> authService.register(new RegisterRequest("a@example.test", "correct-horse")))
+        assertThatThrownBy(() -> authService.register(
+                new RegisterRequest("a@example.test", "correct-horse", TestTurnstile.DUMMY_TOKEN)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

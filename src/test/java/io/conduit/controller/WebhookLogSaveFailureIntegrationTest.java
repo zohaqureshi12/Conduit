@@ -7,6 +7,7 @@ import io.conduit.entity.ExecutionLog;
 import io.conduit.logging.RequestIdFilter;
 import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.security.SsrfValidator;
+import io.conduit.security.TurnstileVerifier;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import org.junit.jupiter.api.AfterEach;
@@ -20,6 +21,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.io.IOException;
@@ -65,6 +67,9 @@ class WebhookLogSaveFailureIntegrationTest {
     // Test-only way past the SSRF guard: see allowOnlyTheFakeTarget().
     @MockitoSpyBean
     private SsrfValidator ssrfValidator;
+    // Not used here. Same mock field as ErrorContractIntegrationTest, so the two share one Spring context.
+    @MockitoBean
+    private TurnstileVerifier turnstileVerifier;
 
     private FakeTarget target;
     private Long userId;

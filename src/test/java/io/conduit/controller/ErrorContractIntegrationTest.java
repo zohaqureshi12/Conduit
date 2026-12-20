@@ -4,6 +4,8 @@ import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.security.ApiKeys;
 import io.conduit.security.HmacVerifier;
 import io.conduit.security.SsrfValidator;
+import io.conduit.security.TurnstileVerifier;
+import io.conduit.support.TestTurnstile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -66,6 +69,9 @@ class ErrorContractIntegrationTest {
     private ExecutionLogRepository executionLogRepository;
     @MockitoSpyBean
     private SsrfValidator ssrfValidator;
+    // Turnstile passes (a mock's verify() does nothing). Also in WebhookLogSaveFailureIntegrationTest.
+    @MockitoBean
+    private TurnstileVerifier turnstileVerifier;
 
     private Long userId;
 
@@ -190,7 +196,8 @@ class ErrorContractIntegrationTest {
 
     @Test
     void api409DuplicateEmail() throws Exception {
-        assertJson(register(ANY, "{\"email\":\"" + email + "\",\"password\":\"long-enough-1\"}"),
+        assertJson(register(ANY, "{\"email\":\"" + email + "\",\"password\":\"long-enough-1\","
+                        + "\"turnstileToken\":\"" + TestTurnstile.DUMMY_TOKEN + "\"}"),
                 409, "email_taken", "Email already registered");
     }
 

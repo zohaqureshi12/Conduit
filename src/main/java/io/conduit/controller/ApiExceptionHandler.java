@@ -2,6 +2,8 @@ package io.conduit.controller;
 
 import io.conduit.dto.ApiError;
 import io.conduit.exception.AuthRateLimitedException;
+import io.conduit.exception.CaptchaFailedException;
+import io.conduit.exception.CaptchaUnavailableException;
 import io.conduit.exception.EmailTakenException;
 import io.conduit.exception.InvalidCredentialsException;
 import io.conduit.exception.InvalidTokenException;
@@ -94,6 +96,19 @@ public class ApiExceptionHandler {
         return json(HttpStatus.TOO_MANY_REQUESTS)
                 .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()))
                 .body(ApiError.of("rate_limited", "Too many attempts, try again later"));
+    }
+
+    // Turnstile: no log line here either (TurnstileVerifier logged the result), and one fixed message each.
+    @ExceptionHandler(CaptchaFailedException.class)
+    public ResponseEntity<ApiError> captchaFailed(CaptchaFailedException e) {
+        return json(HttpStatus.BAD_REQUEST)
+                .body(ApiError.of("captcha_failed", "Bot check failed, please try again"));
+    }
+
+    @ExceptionHandler(CaptchaUnavailableException.class)
+    public ResponseEntity<ApiError> captchaUnavailable(CaptchaUnavailableException e) {
+        return json(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiError.of("captcha_unavailable", "Bot check is temporarily unavailable, try again later"));
     }
 
     @ExceptionHandler(InvalidTokenException.class)

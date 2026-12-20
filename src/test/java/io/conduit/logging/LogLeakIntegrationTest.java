@@ -6,6 +6,8 @@ import io.conduit.entity.Workflow;
 import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.repository.UserRepository;
 import io.conduit.repository.WorkflowRepository;
+import io.conduit.security.TurnstileVerifier;
+import io.conduit.support.TestTurnstile;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
@@ -23,6 +25,7 @@ import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import javax.crypto.spec.SecretKeySpec;
@@ -87,6 +90,9 @@ class LogLeakIntegrationTest {
     // A spy (real bean, one method replaced in the race test) for the duplicate-email flow.
     @MockitoSpyBean
     private UserRepository userRepository;
+    // Turnstile passes (a mock's verify() does nothing), so the register flow reaches the database.
+    @MockitoBean
+    private TurnstileVerifier turnstileVerifier;
 
     private static String hex() {
         return UUID.randomUUID().toString().replace("-", "");
@@ -285,7 +291,8 @@ class LogLeakIntegrationTest {
         doReturn(false).when(userRepository).existsByEmail(anyString());                        // our check lost the race
 
         HttpResponse<String> response = send(post("/api/auth/register",
-                "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}"));
+                "{\"email\":\"" + email + "\",\"password\":\"" + password + "\",\"turnstileToken\":\""
+                        + TestTurnstile.DUMMY_TOKEN + "\"}"));
 
         assertThat(response.statusCode()).isEqualTo(409);
         // Hibernate's WARN line is still written (org.hibernate stays at WARN)...

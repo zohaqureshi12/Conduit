@@ -49,6 +49,17 @@ class ConduitMetricsTest {
     }
 
     @Test
+    void captchaCountersExistAtZeroAndCountSeparately() {
+        metrics.captchaPassed();
+        metrics.captchaFailed();
+        metrics.captchaFailed();
+
+        assertThat(registry.get("conduit.captcha.verifications").tag("result", "PASS").counter().count()).isEqualTo(1.0);
+        assertThat(registry.get("conduit.captcha.verifications").tag("result", "FAIL").counter().count()).isEqualTo(2.0);
+        assertThat(registry.get("conduit.captcha.verifications").tag("result", "ERROR").counter().count()).isZero();
+    }
+
+    @Test
     void executionLogSaveFailureCounterExistsAtZeroWithoutTags() {
         Counter counter = registry.get("conduit.executionlog.save.failures").counter();
 
@@ -113,7 +124,7 @@ class ConduitMetricsTest {
                 assertThat(tag.getValue()).as(meter.getId().toString())
                         .isIn("OTHER", "SSRF_BLOCKED", "TIMEOUT", "CONNECTION_FAILED",
                                 "TARGET_HTTP_ERROR", "INTERNAL_ERROR", "DELIVERED", "DLQ_FAILED",
-                                "DISCORD", "SLACK", "GENERIC", "WEBHOOK", "AUTH")
+                                "DISCORD", "SLACK", "GENERIC", "WEBHOOK", "AUTH", "PASS", "FAIL", "ERROR")
                         .doesNotContain("LEAK");
             }
         }

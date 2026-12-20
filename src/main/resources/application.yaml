@@ -88,6 +88,11 @@ conduit:
     ttl: 1h
   workflows:
     max-per-user: 10
+  turnstile:
+    # Cloudflare Turnstile secret. No default on purpose: the app must not start without TURNSTILE_SECRET_KEY.
+    # Local development: Cloudflare's always-pass test secret 1x0000000000000000000000000000000AA.
+    secret-key: ${TURNSTILE_SECRET_KEY}
+    verify-url: https://challenges.cloudflare.com/turnstile/v0/siteverify
   auth:
     # Token buckets for POST /api/auth/login and /register. Each starts full with "capacity" tokens and
     # refills evenly over "period". Both the per-IP and the per-email bucket must allow a request.

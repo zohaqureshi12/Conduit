@@ -21,6 +21,7 @@ public class ConduitMetrics {
     public static final String DELIVERY_FAILURES = "conduit.delivery.failures";
     public static final String RATE_LIMIT_REJECTIONS = "conduit.ratelimit.rejections";
     public static final String EXECUTION_LOG_SAVE_FAILURES = "conduit.executionlog.save.failures";
+    public static final String CAPTCHA_VERIFICATIONS = "conduit.captcha.verifications";
 
     public static final String TAG_OUTCOME = "outcome";
     public static final String TAG_TARGET_TYPE = "target_type";
@@ -29,6 +30,8 @@ public class ConduitMetrics {
     public static final String TAG_SOURCE = "source";
     public static final String SOURCE_WEBHOOK = "WEBHOOK";
     public static final String SOURCE_AUTH = "AUTH";
+    // On CAPTCHA_VERIFICATIONS: PASS, FAIL (token rejected) or ERROR (check could not be completed).
+    public static final String TAG_RESULT = "result";
     public static final String OTHER = "OTHER";
 
     private static final Set<String> OUTCOMES = Set.of("DELIVERED", "DLQ_FAILED");
@@ -39,6 +42,9 @@ public class ConduitMetrics {
     private final Counter webhookRateLimitRejections;
     private final Counter authRateLimitRejections;
     private final Counter executionLogSaveFailures;
+    private final Counter captchaPassed;
+    private final Counter captchaFailed;
+    private final Counter captchaError;
 
     public ConduitMetrics(MeterRegistry registry) {
         this.registry = registry;
@@ -56,6 +62,9 @@ public class ConduitMetrics {
         this.executionLogSaveFailures = Counter.builder(EXECUTION_LOG_SAVE_FAILURES)
                 .description("Execution log rows that could not be saved, whatever the delivery outcome")
                 .register(registry);
+        this.captchaPassed = captchaCounter("PASS");
+        this.captchaFailed = captchaCounter("FAIL");
+        this.captchaError = captchaCounter("ERROR");
     }
 
     // Time of the outbound HTTP call only (not lookup, template or database work).
@@ -90,6 +99,26 @@ public class ConduitMetrics {
 
     public void executionLogSaveFailed() {
         executionLogSaveFailures.increment();
+    }
+
+    // Cloudflare Turnstile checks on POST /api/auth/register.
+    public void captchaPassed() {
+        captchaPassed.increment();
+    }
+
+    public void captchaFailed() {
+        captchaFailed.increment();
+    }
+
+    public void captchaError() {
+        captchaError.increment();
+    }
+
+    private Counter captchaCounter(String result) {
+        return Counter.builder(CAPTCHA_VERIFICATIONS)
+                .description("Cloudflare Turnstile verifications by result")
+                .tag(TAG_RESULT, result)
+                .register(registry);
     }
 
     // Set.contains(null) throws for Set.of(...), hence the null check.

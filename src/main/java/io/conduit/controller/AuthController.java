@@ -8,6 +8,7 @@ import io.conduit.dto.TokenResponse;
 import io.conduit.dto.UserResponse;
 import io.conduit.security.AuthRateLimiter;
 import io.conduit.security.CurrentUser;
+import io.conduit.security.TurnstileVerifier;
 import io.conduit.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -29,6 +30,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final AuthRateLimiter authRateLimiter;
+    private final TurnstileVerifier turnstileVerifier;
 
     // The rate-limit check comes first, before AuthService opens a transaction, touches the database or
     // runs BCrypt. getRemoteAddr() is the TCP peer: forwarding headers are never read
@@ -37,6 +39,8 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     public RegisterResponse register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
         authRateLimiter.checkRegister(http.getRemoteAddr(), request.email());
+        // After the rate limit on purpose: a request it blocks never reaches Cloudflare.
+        turnstileVerifier.verify(request.turnstileToken(), http.getRemoteAddr());
         return authService.register(request);
     }
 

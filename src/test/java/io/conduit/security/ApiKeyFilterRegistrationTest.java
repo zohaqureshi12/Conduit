@@ -10,6 +10,7 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.security.web.FilterChainProxy;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +40,9 @@ class ApiKeyFilterRegistrationTest {
     private MockMvc mockMvc;
     @MockitoSpyBean
     private UserRepository userRepository;
+    // Not used here. Same mock field as RegisterRaceIntegrationTest, so the two share one Spring context.
+    @MockitoBean
+    private TurnstileVerifier turnstileVerifier;
 
     @Test
     void filterIsNotABeanNorAServletFilterRegistration() {
