@@ -1,5 +1,12 @@
 # Test-only settings. Spring Boot loads classpath:/config/application.yaml on top of
 # classpath:/application.yaml, so this only overrides the keys below.
+spring:
+  datasource:
+    hikari:
+      # Every cached Spring context keeps its own pool open until the test run ends. With the default
+      # of 10 connections each, 10 contexts could pass Postgres' limit of 100.
+      maximum-pool-size: 5
+
 # This value is a fake, test-only HS256 key. Never use it anywhere real.
 conduit:
   jwt:

@@ -213,6 +213,7 @@ public class WebhookService {
         } catch (RuntimeException e) {
             log.error("Execution log save failed. workflowId={} error={}",
                     workflow.getId(), e.getClass().getSimpleName());
+            metrics.executionLogSaveFailed();
         }
     }
 

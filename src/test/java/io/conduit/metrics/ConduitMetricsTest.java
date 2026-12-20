@@ -36,6 +36,22 @@ class ConduitMetricsTest {
     }
 
     @Test
+    void executionLogSaveFailureCounterExistsAtZeroWithoutTags() {
+        Counter counter = registry.get("conduit.executionlog.save.failures").counter();
+
+        assertThat(counter.count()).isZero();
+        assertThat(counter.getId().getTags()).isEmpty();
+    }
+
+    @Test
+    void executionLogSaveFailedIncrementsTheCounter() {
+        metrics.executionLogSaveFailed();
+        metrics.executionLogSaveFailed();
+
+        assertThat(registry.get("conduit.executionlog.save.failures").counter().count()).isEqualTo(2.0);
+    }
+
+    @Test
     void recordDeliveryRecordsTheTimerWithOutcomeAndTargetType() {
         metrics.recordDelivery("DELIVERED", "SLACK", Duration.ofMillis(120));
         metrics.recordDelivery("DELIVERED", "SLACK", Duration.ofMillis(80));
