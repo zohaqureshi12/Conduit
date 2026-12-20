@@ -1,6 +1,7 @@
 package io.conduit.controller;
 
 import io.conduit.dto.ApiError;
+import io.conduit.exception.AuthRateLimitedException;
 import io.conduit.exception.EmailTakenException;
 import io.conduit.exception.InvalidCredentialsException;
 import io.conduit.exception.InvalidTokenException;
@@ -84,6 +85,15 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> invalidCredentials(InvalidCredentialsException e) {
         return json(HttpStatus.UNAUTHORIZED)
                 .body(ApiError.of("invalid_credentials", "Invalid email or password"));
+    }
+
+    // No log line here and nothing from the exception in the body: AuthRateLimiter already wrote the one
+    // log line for this rejection. One message for both the IP and the email limit.
+    @ExceptionHandler(AuthRateLimitedException.class)
+    public ResponseEntity<ApiError> authRateLimited(AuthRateLimitedException e) {
+        return json(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.retryAfterSeconds()))
+                .body(ApiError.of("rate_limited", "Too many attempts, try again later"));
     }
 
     @ExceptionHandler(InvalidTokenException.class)

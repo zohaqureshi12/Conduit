@@ -183,11 +183,11 @@ class MetricsIntegrationTest {
     @Test
     void rateLimitRejectionIsCounted() throws Exception {
         String token = createWorkflow();
-        double before = counter("conduit.ratelimit.rejections");
+        double before = counter("conduit.ratelimit.rejections", "source", "WEBHOOK");
 
         exhaustRateLimit(token); // stops at the first 429
 
-        assertThat(counter("conduit.ratelimit.rejections")).isEqualTo(before + 1);
+        assertThat(counter("conduit.ratelimit.rejections", "source", "WEBHOOK")).isEqualTo(before + 1);
         assertNoTokenInAnyMeter();
     }
 

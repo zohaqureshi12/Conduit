@@ -25,6 +25,10 @@ public class ConduitMetrics {
     public static final String TAG_OUTCOME = "outcome";
     public static final String TAG_TARGET_TYPE = "target_type";
     public static final String TAG_CATEGORY = "category";
+    // On RATE_LIMIT_REJECTIONS: which limit answered 429.
+    public static final String TAG_SOURCE = "source";
+    public static final String SOURCE_WEBHOOK = "WEBHOOK";
+    public static final String SOURCE_AUTH = "AUTH";
     public static final String OTHER = "OTHER";
 
     private static final Set<String> OUTCOMES = Set.of("DELIVERED", "DLQ_FAILED");
@@ -32,14 +36,21 @@ public class ConduitMetrics {
     private static final Set<String> TARGET_TYPES = Set.of("DISCORD", "SLACK", "GENERIC");
 
     private final MeterRegistry registry;
-    private final Counter rateLimitRejections;
+    private final Counter webhookRateLimitRejections;
+    private final Counter authRateLimitRejections;
     private final Counter executionLogSaveFailures;
 
     public ConduitMetrics(MeterRegistry registry) {
         this.registry = registry;
-        // Registered up front so /actuator/metrics shows it (at 0) before the first 429.
-        this.rateLimitRejections = Counter.builder(RATE_LIMIT_REJECTIONS)
-                .description("Webhooks rejected with 429 by the per-workflow rate limit")
+        // Registered up front so /actuator/metrics shows them (at 0) before the first 429.
+        // Same name, same tag key, so they add up to one total and can be split by source.
+        this.webhookRateLimitRejections = Counter.builder(RATE_LIMIT_REJECTIONS)
+                .description("Requests rejected with 429 by a rate limit")
+                .tag(TAG_SOURCE, SOURCE_WEBHOOK)
+                .register(registry);
+        this.authRateLimitRejections = Counter.builder(RATE_LIMIT_REJECTIONS)
+                .description("Requests rejected with 429 by a rate limit")
+                .tag(TAG_SOURCE, SOURCE_AUTH)
                 .register(registry);
         // Also up front: a visible 0 means "no failures", a missing meter could mean "not measured".
         this.executionLogSaveFailures = Counter.builder(EXECUTION_LOG_SAVE_FAILURES)
@@ -67,8 +78,14 @@ public class ConduitMetrics {
                 .increment();
     }
 
+    // Webhook ingest (per-workflow limit).
     public void rateLimitRejected() {
-        rateLimitRejections.increment();
+        webhookRateLimitRejections.increment();
+    }
+
+    // POST /api/auth/login and /register (per-IP and per-email limits).
+    public void authRateLimitRejected() {
+        authRateLimitRejections.increment();
     }
 
     public void executionLogSaveFailed() {

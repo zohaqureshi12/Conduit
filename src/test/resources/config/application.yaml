@@ -13,3 +13,15 @@ spring:
 conduit:
   jwt:
     secret: "TEST-ONLY-FAKE-JWT-SECRET-do-not-use-in-prod-0123456789"
+  # Every test calls from 127.0.0.1 and cached Spring contexts share one limiter, so the real limits
+  # would make unrelated tests fail with 429. AuthRateLimitIntegrationTest sets low limits for itself.
+  auth:
+    rate-limit:
+      login-per-ip:
+        capacity: 1000000
+      login-per-email:
+        capacity: 1000000
+      register-per-ip:
+        capacity: 1000000
+      register-per-email:
+        capacity: 1000000

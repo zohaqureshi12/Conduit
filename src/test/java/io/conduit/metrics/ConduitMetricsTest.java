@@ -20,19 +20,32 @@ class ConduitMetricsTest {
     private final ConduitMetrics metrics = new ConduitMetrics(registry);
 
     @Test
-    void rateLimitCounterExistsAtZeroBeforeAnyRejection() {
-        Counter counter = registry.get("conduit.ratelimit.rejections").counter();
+    void rateLimitCountersExistAtZeroBeforeAnyRejection() {
+        for (String source : new String[]{"WEBHOOK", "AUTH"}) {
+            Counter counter = registry.get("conduit.ratelimit.rejections").tag("source", source).counter();
 
-        assertThat(counter.count()).isZero();
-        assertThat(counter.getId().getTags()).isEmpty();
+            assertThat(counter.count()).as(source).isZero();
+            assertThat(counter.getId().getTags()).as(source).containsExactly(Tag.of("source", source));
+        }
     }
 
     @Test
-    void rateLimitRejectedIncrementsTheCounter() {
+    void rateLimitRejectedIncrementsOnlyTheWebhookCounter() {
         metrics.rateLimitRejected();
         metrics.rateLimitRejected();
 
-        assertThat(registry.get("conduit.ratelimit.rejections").counter().count()).isEqualTo(2.0);
+        assertThat(registry.get("conduit.ratelimit.rejections").tag("source", "WEBHOOK").counter().count())
+                .isEqualTo(2.0);
+        assertThat(registry.get("conduit.ratelimit.rejections").tag("source", "AUTH").counter().count()).isZero();
+    }
+
+    @Test
+    void authRateLimitRejectedIncrementsOnlyTheAuthCounter() {
+        metrics.authRateLimitRejected();
+
+        assertThat(registry.get("conduit.ratelimit.rejections").tag("source", "AUTH").counter().count())
+                .isEqualTo(1.0);
+        assertThat(registry.get("conduit.ratelimit.rejections").tag("source", "WEBHOOK").counter().count()).isZero();
     }
 
     @Test
@@ -100,7 +113,7 @@ class ConduitMetricsTest {
                 assertThat(tag.getValue()).as(meter.getId().toString())
                         .isIn("OTHER", "SSRF_BLOCKED", "TIMEOUT", "CONNECTION_FAILED",
                                 "TARGET_HTTP_ERROR", "INTERNAL_ERROR", "DELIVERED", "DLQ_FAILED",
-                                "DISCORD", "SLACK", "GENERIC")
+                                "DISCORD", "SLACK", "GENERIC", "WEBHOOK", "AUTH")
                         .doesNotContain("LEAK");
             }
         }

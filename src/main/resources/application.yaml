@@ -37,6 +37,10 @@ spring:
 
 server:
   port: 8080
+  # Never rewrite the client address from X-Forwarded-For (or similar) headers: anyone can send them,
+  # and the auth rate limit keys on request.getRemoteAddr(). Without this line Boot turns header
+  # handling on by itself when it detects a cloud platform. Revisit when a reverse proxy is added.
+  forward-headers-strategy: none
 
 # Actuator. Full health report on a separate port bound to localhost only; the main port
 # gets just /livez and /readyz (status only).
@@ -84,3 +88,19 @@ conduit:
     ttl: 1h
   workflows:
     max-per-user: 10
+  auth:
+    # Token buckets for POST /api/auth/login and /register. Each starts full with "capacity" tokens and
+    # refills evenly over "period". Both the per-IP and the per-email bucket must allow a request.
+    rate-limit:
+      login-per-ip:
+        capacity: 20
+        period: 1m
+      login-per-email:
+        capacity: 5
+        period: 15m
+      register-per-ip:
+        capacity: 5
+        period: 1h
+      register-per-email:
+        capacity: 3
+        period: 1h

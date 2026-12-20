@@ -6,8 +6,10 @@ import io.conduit.dto.RegisterRequest;
 import io.conduit.dto.RegisterResponse;
 import io.conduit.dto.TokenResponse;
 import io.conduit.dto.UserResponse;
+import io.conduit.security.AuthRateLimiter;
 import io.conduit.security.CurrentUser;
 import io.conduit.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,15 +28,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final AuthRateLimiter authRateLimiter;
 
+    // The rate-limit check comes first, before AuthService opens a transaction, touches the database or
+    // runs BCrypt. getRemoteAddr() is the TCP peer: forwarding headers are never read
+    // (server.forward-headers-strategy: none).
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public RegisterResponse register(@Valid @RequestBody RegisterRequest request) {
+    public RegisterResponse register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
+        authRateLimiter.checkRegister(http.getRemoteAddr(), request.email());
         return authService.register(request);
     }
 
     @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest request) {
+    public TokenResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
+        authRateLimiter.checkLogin(http.getRemoteAddr(), request.email());
         return authService.login(request);
     }
 
