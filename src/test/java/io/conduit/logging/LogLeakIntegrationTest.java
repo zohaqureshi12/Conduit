@@ -6,6 +6,9 @@ import io.conduit.entity.Workflow;
 import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.repository.UserRepository;
 import io.conduit.repository.WorkflowRepository;
+import io.micrometer.core.instrument.Meter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Tag;
 import org.apache.logging.log4j.LogManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +45,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 
 // Leak regression test (step 6.3): secret values must never show up in a log line, a response
-// (body or header) or execution_logs.error_message.
+// (body or header), execution_logs.error_message or (step 6.5) a meter name or tag.
 // A real server (RANDOM_PORT), not MockMvc: Tomcat's request parsing and its /error pass only
 // happen on a real server, and both leaked before this step. OutputCaptureExtension captures
 // System.out for the whole JVM, so log lines from Tomcat's threads are seen too.
@@ -79,6 +82,8 @@ class LogLeakIntegrationTest {
     private WorkflowRepository workflowRepository;
     @Autowired
     private ExecutionLogRepository executionLogRepository;
+    @Autowired
+    private MeterRegistry meterRegistry;
     // A spy (real bean, one method replaced in the race test) for the duplicate-email flow.
     @MockitoSpyBean
     private UserRepository userRepository;
@@ -127,6 +132,21 @@ class LogLeakIntegrationTest {
         String everything = output.getAll() + "\n" + String.join("\n", responses);
         for (String marker : markers) {
             assertThat(everything).as("leaked marker %s", marker).doesNotContain(marker);
+        }
+        assertNoMarkerInMetrics();
+    }
+
+    // Step 6.5: meter names and tags are readable on the management port, so they must not leak either.
+    private void assertNoMarkerInMetrics() {
+        for (Meter meter : meterRegistry.getMeters()) {
+            Meter.Id id = meter.getId();
+            StringBuilder text = new StringBuilder(id.getName());
+            for (Tag tag : id.getTags()) {
+                text.append(' ').append(tag.getKey()).append('=').append(tag.getValue());
+            }
+            for (String marker : markers) {
+                assertThat(text.toString()).as("marker %s leaked into a meter", marker).doesNotContain(marker);
+            }
         }
     }
 

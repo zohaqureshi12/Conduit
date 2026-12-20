@@ -2,6 +2,7 @@ package io.conduit.service;
 
 import io.conduit.entity.ExecutionLog;
 import io.conduit.entity.Workflow;
+import io.conduit.metrics.ConduitMetrics;
 import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.repository.WorkflowRepository;
 import io.conduit.security.HmacVerifier;
@@ -42,6 +43,7 @@ public class WebhookService {
     private final DestinationFormatter destinationFormatter;
     private final OutputSanitizer outputSanitizer;       // NEW SANITIZER
     private final WorkflowRateLimiter rateLimiter;
+    private final ConduitMetrics metrics;
     private final RestClient restClient = buildRestClient();
 
     private static RestClient buildRestClient() {
@@ -75,6 +77,7 @@ public class WebhookService {
         RateLimitDecision rateLimit = rateLimiter.tryAcquire(workflow.getId());
         if (!rateLimit.allowed()) {
             log.warn("Webhook rejected: rate limited. workflowId={}", workflow.getId());
+            metrics.rateLimitRejected();
             return ResponseEntity.status(429)
                     .header(HttpHeaders.RETRY_AFTER, String.valueOf(rateLimit.retryAfterSeconds()))
                     .body("Too many requests");
@@ -106,6 +109,8 @@ public class WebhookService {
             log.error("SSRF blocked. workflowId={}", workflow.getId());
             saveExecutionLog(workflow, executionUuid, rawPayload, null, "DLQ_FAILED", null,
                     DeliveryErrorClassifier.SSRF_BLOCKED, startTime);
+            // Counted, not timed: no HTTP call was made.
+            metrics.deliveryFailed(DeliveryErrorClassifier.SSRF_BLOCKED, workflow.getTargetType());
             // Same generic 502 as any delivery failure: the reason stays in the log row, not the response.
             return deliveryFailed();
         }
@@ -114,6 +119,10 @@ public class WebhookService {
         String status;
         String errorMessage = null;
         String body = null;
+        // Set just before the outbound call. Still false if template/sanitize/format failed first,
+        // so those failures are counted but never timed (there was no call to time).
+        boolean callStarted = false;
+        long callStartNanos = 0;
 
         // 4 + 5 share one try, so a bug in template/sanitize/format also ends as DLQ_FAILED + 502,
         // never as a 500 with a framework stack trace.
@@ -123,6 +132,8 @@ public class WebhookService {
             body = destinationFormatter.format(workflow.getTargetType(), text);
 
             // 5. Deliver (synchronous MVP)
+            callStartNanos = System.nanoTime();
+            callStarted = true;
             var response = restClient.post()
                     .uri(workflow.getTargetUrl())
                     .contentType(MediaType.APPLICATION_JSON)
@@ -148,9 +159,15 @@ public class WebhookService {
             errorMessage = DeliveryErrorClassifier.forException(e);
         }
 
+        if (callStarted) {
+            metrics.recordDelivery(status, workflow.getTargetType(),
+                    Duration.ofNanos(System.nanoTime() - callStartNanos));
+        }
+
         if (!"DELIVERED".equals(status)) {
             // errorMessage is a fixed category, so it is safe to log.
             log.error("Delivery failed. workflowId={} error={}", workflow.getId(), errorMessage);
+            metrics.deliveryFailed(DeliveryErrorClassifier.categoryOf(errorMessage), workflow.getTargetType());
         }
 
         // 6. Save execution log

@@ -82,13 +82,16 @@ class HealthEndpointIntegrationTest {
 
     @Test
     void actuatorEndpointsReturnNoDataOnMainPort() throws Exception {
-        for (String path : new String[] {"/actuator/health", "/actuator/env", "/actuator", "/actuator/health/readiness"}) {
+        for (String path : new String[] {"/actuator/health", "/actuator/env", "/actuator", "/actuator/health/readiness",
+                "/actuator/metrics", "/actuator/metrics/http.server.requests"}) {
             HttpResponse<String> response = getMain(path);
             assertThat(response.statusCode()).as(path).isIn(401, 404);
             assertThat(response.body()).as(path)
                     .doesNotContain("\"status\":\"UP\"")
                     .doesNotContain("components")
-                    .doesNotContain("propertySources");
+                    .doesNotContain("propertySources")
+                    .doesNotContain("\"names\"")
+                    .doesNotContain("conduit.");
         }
     }
 
@@ -104,7 +107,8 @@ class HealthEndpointIntegrationTest {
     }
 
     @Test
-    void managementPortExposesNothingButHealth() throws Exception {
+    void managementPortExposesOnlyHealthAndMetrics() throws Exception {
         assertThat(getManagement("/actuator/env").statusCode()).isNotEqualTo(200);
+        assertThat(getManagement("/actuator/beans").statusCode()).isNotEqualTo(200);
     }
 }

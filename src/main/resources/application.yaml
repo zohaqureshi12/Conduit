@@ -48,7 +48,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # Both live only on the management server (127.0.0.1). The main port has no /actuator/**.
+        include: health, metrics
   endpoint:
     health:
       # Full details are fine here: this endpoint is only reachable on 127.0.0.1:<management port>.

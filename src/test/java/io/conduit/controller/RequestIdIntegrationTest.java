@@ -157,7 +157,7 @@ class RequestIdIntegrationTest {
                 .filter(r -> "springSecurityFilterChain".equals(r.getFilterName()))
                 .findFirst().orElseThrow();
 
-        assertThat(requestId.getOrder()).isEqualTo(Ordered.HIGHEST_PRECEDENCE + 1);
+        assertThat(requestId.getOrder()).isEqualTo(Ordered.HIGHEST_PRECEDENCE + 2);
         assertThat(requestId.getOrder()).isLessThan(security.getOrder());
         assertThat(requestId.determineDispatcherTypes()).contains(DispatcherType.REQUEST, DispatcherType.ERROR);
     }

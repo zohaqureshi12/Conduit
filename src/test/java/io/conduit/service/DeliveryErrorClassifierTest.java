@@ -12,6 +12,7 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -96,6 +97,35 @@ class DeliveryErrorClassifierTest {
         a.initCause(b); // a -> b -> a -> ...
 
         assertThat(DeliveryErrorClassifier.forException(a)).isEqualTo("INTERNAL_ERROR");
+    }
+
+    @Test
+    void categoryOfDropsTheStatusNumber() {
+        assertThat(DeliveryErrorClassifier.categoryOf("TARGET_HTTP_ERROR status=503")).isEqualTo("TARGET_HTTP_ERROR");
+        assertThat(DeliveryErrorClassifier.categoryOf(DeliveryErrorClassifier.forStatus(302)))
+                .isEqualTo("TARGET_HTTP_ERROR");
+    }
+
+    @Test
+    void categoryOfKeepsTheOtherCategories() {
+        for (String category : List.of("SSRF_BLOCKED", "TIMEOUT", "CONNECTION_FAILED", "INTERNAL_ERROR")) {
+            assertThat(DeliveryErrorClassifier.categoryOf(category)).isEqualTo(category);
+        }
+    }
+
+    @Test
+    void categoryOfTurnsAnythingElseIntoInternalError() {
+        assertThat(DeliveryErrorClassifier.categoryOf(null)).isEqualTo("INTERNAL_ERROR");
+        assertThat(DeliveryErrorClassifier.categoryOf("")).isEqualTo("INTERNAL_ERROR");
+        assertThat(DeliveryErrorClassifier.categoryOf("http://LEAK-URL.example/x")).isEqualTo("INTERNAL_ERROR");
+        // The bare category without " status=" is not something forStatus produces.
+        assertThat(DeliveryErrorClassifier.categoryOf("TARGET_HTTP_ERROR status")).isEqualTo("INTERNAL_ERROR");
+    }
+
+    @Test
+    void categoriesListsExactlyTheFive() {
+        assertThat(DeliveryErrorClassifier.CATEGORIES).containsExactlyInAnyOrder(
+                "SSRF_BLOCKED", "TIMEOUT", "CONNECTION_FAILED", "TARGET_HTTP_ERROR", "INTERNAL_ERROR");
     }
 
     @Test
