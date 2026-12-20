@@ -99,6 +99,17 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-log4j2</artifactId>
 		</dependency>
+		<!-- SMTP email (JavaMailSender). Used through io.conduit.mail.EmailSender. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>org.springframework.boot</groupId>
+					<artifactId>spring-boot-starter-logging</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 		<!-- Bounded in-memory cache (size limit + expiry) for the login/register rate-limit buckets.
 		     Version managed by the Spring Boot BOM. -->
 		<dependency>

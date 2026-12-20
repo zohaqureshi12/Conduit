@@ -104,6 +104,9 @@ class HealthEndpointIntegrationTest {
         assertThat(body.path("status").asString()).isEqualTo("UP");
         assertThat(body.path("components").path("db").path("status").asString()).isEqualTo("UP");
         assertThat(body.path("components").path("db").path("details").isObject()).isTrue();
+        // management.health.mail.enabled=false: an SMTP outage must never turn health DOWN.
+        // (Tests point at a closed SMTP port, so a mail check here would also make the status DOWN.)
+        assertThat(body.path("components").has("mail")).isFalse();
     }
 
     @Test

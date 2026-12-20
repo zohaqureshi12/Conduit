@@ -60,6 +60,18 @@ class ConduitMetricsTest {
     }
 
     @Test
+    void emailCountersExistAtZeroAndCountSeparately() {
+        assertThat(registry.get("conduit.email.sent").tag("result", "SUCCESS").counter().count()).isZero();
+
+        metrics.emailSent();
+        metrics.emailFailed();
+        metrics.emailFailed();
+
+        assertThat(registry.get("conduit.email.sent").tag("result", "SUCCESS").counter().count()).isEqualTo(1.0);
+        assertThat(registry.get("conduit.email.sent").tag("result", "FAILURE").counter().count()).isEqualTo(2.0);
+    }
+
+    @Test
     void executionLogSaveFailureCounterExistsAtZeroWithoutTags() {
         Counter counter = registry.get("conduit.executionlog.save.failures").counter();
 
@@ -124,7 +136,8 @@ class ConduitMetricsTest {
                 assertThat(tag.getValue()).as(meter.getId().toString())
                         .isIn("OTHER", "SSRF_BLOCKED", "TIMEOUT", "CONNECTION_FAILED",
                                 "TARGET_HTTP_ERROR", "INTERNAL_ERROR", "DELIVERED", "DLQ_FAILED",
-                                "DISCORD", "SLACK", "GENERIC", "WEBHOOK", "AUTH", "PASS", "FAIL", "ERROR")
+                                "DISCORD", "SLACK", "GENERIC", "WEBHOOK", "AUTH", "PASS", "FAIL", "ERROR",
+                                "SUCCESS", "FAILURE")
                         .doesNotContain("LEAK");
             }
         }

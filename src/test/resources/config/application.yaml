@@ -8,6 +8,11 @@ spring:
       # Every cached Spring context keeps its own pool open until the test run ends. With the default
       # of 10 connections each, 10 contexts could pass Postgres' limit of 100.
       maximum-pool-size: 5
+  # Tests use FakeEmailSender (registered by META-INF/spring.factories). Nothing listens on port 1,
+  # so anything that still reached the real SmtpEmailSender would fail fast instead of sending mail.
+  mail:
+    host: 127.0.0.1
+    port: 1
 
 # This value is a fake, test-only HS256 key. Never use it anywhere real.
 conduit:

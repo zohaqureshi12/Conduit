@@ -24,6 +24,23 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  # SMTP server. The defaults point at Mailpit from docker-compose.yaml (local development only).
+  # Our own variable names (MAIL_*) instead of SPRING_MAIL_*, like CONDUIT_JWT_SECRET.
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    # Empty means "no login" (JavaMailSenderImpl treats "" as no username/password), as Mailpit expects.
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      # required = true as well: with "enable" alone the mail is sent unencrypted if the server
+      # does not offer STARTTLS.
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:false}
+      mail.smtp.starttls.required: ${MAIL_STARTTLS:false}
+      # Milliseconds. Same budget as the outbound HTTP clients: 3 s to connect, 5 s to read or write.
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   web:
     # Spring Boot's /error JSON. Boot 4 moved these from server.error.* (no longer read) to here.
     # Written out explicitly so a Boot upgrade cannot change them silently.
@@ -45,6 +62,10 @@ server:
 # Actuator. Full health report on a separate port bound to localhost only; the main port
 # gets just /livez and /readyz (status only).
 management:
+  health:
+    mail:
+      # An email outage must never turn /actuator/health DOWN (registration and webhooks still work).
+      enabled: false
   server:
     # Spring would also bind the env var MANAGEMENT_SERVER_PORT on its own; written out to show the default.
     port: ${MANAGEMENT_SERVER_PORT:8081}
@@ -88,6 +109,9 @@ conduit:
     ttl: 1h
   workflows:
     max-per-user: 10
+  mail:
+    # Sender address of every email.
+    from: ${MAIL_FROM:no-reply@conduit.local}
   turnstile:
     # Cloudflare Turnstile secret. No default on purpose: the app must not start without TURNSTILE_SECRET_KEY.
     # Local development: Cloudflare's always-pass test secret 1x0000000000000000000000000000000AA.

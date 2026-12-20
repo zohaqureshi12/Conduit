@@ -22,6 +22,7 @@ public class ConduitMetrics {
     public static final String RATE_LIMIT_REJECTIONS = "conduit.ratelimit.rejections";
     public static final String EXECUTION_LOG_SAVE_FAILURES = "conduit.executionlog.save.failures";
     public static final String CAPTCHA_VERIFICATIONS = "conduit.captcha.verifications";
+    public static final String EMAIL_SENT = "conduit.email.sent";
 
     public static final String TAG_OUTCOME = "outcome";
     public static final String TAG_TARGET_TYPE = "target_type";
@@ -31,6 +32,7 @@ public class ConduitMetrics {
     public static final String SOURCE_WEBHOOK = "WEBHOOK";
     public static final String SOURCE_AUTH = "AUTH";
     // On CAPTCHA_VERIFICATIONS: PASS, FAIL (token rejected) or ERROR (check could not be completed).
+    // On EMAIL_SENT: SUCCESS or FAILURE.
     public static final String TAG_RESULT = "result";
     public static final String OTHER = "OTHER";
 
@@ -45,6 +47,8 @@ public class ConduitMetrics {
     private final Counter captchaPassed;
     private final Counter captchaFailed;
     private final Counter captchaError;
+    private final Counter emailSent;
+    private final Counter emailFailed;
 
     public ConduitMetrics(MeterRegistry registry) {
         this.registry = registry;
@@ -65,6 +69,8 @@ public class ConduitMetrics {
         this.captchaPassed = captchaCounter("PASS");
         this.captchaFailed = captchaCounter("FAIL");
         this.captchaError = captchaCounter("ERROR");
+        this.emailSent = emailCounter("SUCCESS");
+        this.emailFailed = emailCounter("FAILURE");
     }
 
     // Time of the outbound HTTP call only (not lookup, template or database work).
@@ -112,6 +118,22 @@ public class ConduitMetrics {
 
     public void captchaError() {
         captchaError.increment();
+    }
+
+    // Emails handed to the SMTP server (SUCCESS) or not (FAILURE).
+    public void emailSent() {
+        emailSent.increment();
+    }
+
+    public void emailFailed() {
+        emailFailed.increment();
+    }
+
+    private Counter emailCounter(String result) {
+        return Counter.builder(EMAIL_SENT)
+                .description("Emails sent through SMTP, by result")
+                .tag(TAG_RESULT, result)
+                .register(registry);
     }
 
     private Counter captchaCounter(String result) {

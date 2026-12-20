@@ -1,0 +1,6 @@
+# Read by Spring's test framework for every Spring test context (test classpath only, never shipped).
+# Every context gets a FakeEmailSender as the primary EmailSender, reset before each test method.
+org.springframework.test.context.ContextCustomizerFactory=\
+io.conduit.support.FakeEmailSenderContextCustomizerFactory
+org.springframework.test.context.TestExecutionListener=\
+io.conduit.support.FakeEmailSenderResetListener
