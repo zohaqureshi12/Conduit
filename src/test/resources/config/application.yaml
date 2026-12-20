@@ -2,6 +2,8 @@
 # classpath:/application.yaml, so this only overrides the keys below.
 spring:
   datasource:
+    # Separate database, so tests never touch the dev data in conduit_db.
+    url: jdbc:postgresql://localhost:5433/conduit_test
     hikari:
       # Every cached Spring context keeps its own pool open until the test run ends. With the default
       # of 10 connections each, 10 contexts could pass Postgres' limit of 100.

@@ -11,6 +11,8 @@ services:
       - "5433:5432"
     volumes:
       - conduit_pg_data:/var/lib/postgresql/data
+      # Scripts here run only when the data volume is empty (first start), never on an existing one.
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U conduit_user -d conduit_db"]
       interval: 5s
