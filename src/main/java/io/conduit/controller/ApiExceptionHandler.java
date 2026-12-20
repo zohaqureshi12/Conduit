@@ -10,7 +10,9 @@ import io.conduit.exception.WorkflowNotFoundException;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -30,26 +32,26 @@ public class ApiExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiError> typeMismatch(MethodArgumentTypeMismatchException e) {
         // Name of the parameter only; the rejected value is not echoed.
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(ApiError.of("invalid_parameter", "Invalid value for '" + e.getName() + "'"));
     }
 
     @ExceptionHandler(WorkflowNotFoundException.class)
     public ResponseEntity<ApiError> workflowNotFound(WorkflowNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        return json(HttpStatus.NOT_FOUND)
                 .body(ApiError.of("workflow_not_found", "Workflow not found"));
     }
 
     @ExceptionHandler(WorkflowLimitException.class)
     public ResponseEntity<ApiError> workflowLimit(WorkflowLimitException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return json(HttpStatus.CONFLICT)
                 .body(ApiError.of("workflow_limit_reached", "Workflow limit reached"));
     }
 
     @ExceptionHandler(UnsafeTargetUrlException.class)
     public ResponseEntity<ApiError> unsafeTargetUrl(UnsafeTargetUrlException e) {
         // Deliberately vague: no URL, and no hint of which SSRF rule matched.
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(ApiError.of("unsafe_target_url", "Target URL is not allowed"));
     }
 
@@ -60,27 +62,41 @@ public class ApiExceptionHandler {
         for (FieldError error : e.getBindingResult().getFieldErrors()) {
             fields.putIfAbsent(error.getField(), error.getDefaultMessage());
         }
-        return ResponseEntity.badRequest()
+        return json(HttpStatus.BAD_REQUEST)
                 .body(new ApiError("validation_failed", "Request body is invalid", fields));
+    }
+
+    // Malformed JSON, a missing body, or a value of the wrong type.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiError> unreadableBody(HttpMessageNotReadableException e) {
+        // Fixed text: Jackson's message quotes pieces of the body (it may hold a password).
+        return json(HttpStatus.BAD_REQUEST)
+                .body(ApiError.of("malformed_request", "Unreadable request body"));
     }
 
     @ExceptionHandler(EmailTakenException.class)
     public ResponseEntity<ApiError> emailTaken(EmailTakenException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return json(HttpStatus.CONFLICT)
                 .body(ApiError.of("email_taken", "Email already registered"));
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ApiError> invalidCredentials(InvalidCredentialsException e) {
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        return json(HttpStatus.UNAUTHORIZED)
                 .body(ApiError.of("invalid_credentials", "Invalid email or password"));
     }
 
     @ExceptionHandler(InvalidTokenException.class)
     public ResponseEntity<ApiError> invalidToken(InvalidTokenException e) {
         // Same header Spring Security sends for a bad token, so clients handle both the same way.
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        return json(HttpStatus.UNAUTHORIZED)
                 .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"")
                 .body(ApiError.of("invalid_token", "Token is no longer valid"));
+    }
+
+    // An explicit Content-Type makes Spring skip the caller's Accept header. Without it, a caller
+    // sending "Accept: text/plain" could not be given JSON, and the exception escaped to Tomcat.
+    private static ResponseEntity.BodyBuilder json(HttpStatus status) {
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON);
     }
 }

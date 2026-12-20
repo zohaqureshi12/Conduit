@@ -70,7 +70,10 @@ public class WebhookService {
         Workflow workflow = workflowRepository.findByEndpointToken(endpointToken).orElse(null);
         if (workflow == null || !workflow.getIsActive()) {
             log.warn("Webhook rejected: unknown or inactive token");
-            return ResponseEntity.status(404).body("Workflow not found or inactive");
+            // Explicit text/plain on every error: otherwise the type follows the caller's Accept header.
+            return ResponseEntity.status(404)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body("Workflow not found or inactive");
         }
 
         // 1b. Rate limit per workflow. Rejected requests write no execution log.
@@ -80,6 +83,7 @@ public class WebhookService {
             metrics.rateLimitRejected();
             return ResponseEntity.status(429)
                     .header(HttpHeaders.RETRY_AFTER, String.valueOf(rateLimit.retryAfterSeconds()))
+                    .contentType(MediaType.TEXT_PLAIN)
                     .body("Too many requests");
         }
 
@@ -101,7 +105,9 @@ public class WebhookService {
         // 2. Payload must be valid JSON (stored in a jsonb column)
         if (!isValidJson(rawPayload)) {
             log.warn("Webhook rejected: invalid JSON. workflowId={}", workflow.getId());
-            return ResponseEntity.status(400).body("Payload must be valid JSON");
+            return ResponseEntity.status(400)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body("Payload must be valid JSON");
         }
 
         // 3. SSRF check
@@ -181,7 +187,9 @@ public class WebhookService {
 
     // Fixed text: the caller can quote the X-Request-Id header, which equals the executionUuid.
     private static ResponseEntity<String> deliveryFailed() {
-        return ResponseEntity.status(502).body("Webhook delivery failed");
+        return ResponseEntity.status(502)
+                .contentType(MediaType.TEXT_PLAIN)
+                .body("Webhook delivery failed");
     }
 
     // Template if the workflow has one, otherwise the payload itself as text
