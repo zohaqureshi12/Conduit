@@ -9,7 +9,8 @@
     <Properties>
         <!-- Where log files go. Order: -DLOG_PATH system property (tests set target/logs),
              then the LOG_PATH environment variable, then "logs". -->
-        <Property name="LOG_PATH">${sys:LOG_PATH:-${env:LOG_PATH:-logs}}</Property>
+        <Property name="logPath">${sys:LOG_PATH:-${env:LOG_PATH:-logs}}</Property>
+
 
         <!--
           %d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}    ISO 8601 timestamp with offset, e.g. 2026-12-13T10:15:30.123+05:30
@@ -33,8 +34,8 @@
         </Console>
 
         <RollingFile name="File"
-                     fileName="${LOG_PATH}/conduit.log"
-                     filePattern="${LOG_PATH}/conduit-%d{yyyy-MM-dd}-%i.log.gz">
+                     fileName="${logPath}/conduit.log"
+                     filePattern="${logPath}/conduit-%d{yyyy-MM-dd}-%i.log.gz">
             <PatternLayout pattern="${LOG_PATTERN}" alwaysWriteExceptions="false" charset="UTF-8"/>
             <Policies>
                 <!-- Start a new file every day OR when the current one reaches 10 MB. -->
@@ -44,7 +45,7 @@
             <!-- max = files per day (%i). The default of 7 would overwrite files on a busy day. -->
             <DefaultRolloverStrategy max="100">
                 <!-- Runs at each rollover. Only touches rolled .gz files, never the live conduit.log. -->
-                <Delete basePath="${LOG_PATH}" maxDepth="1">
+                <Delete basePath="${logPath}" maxDepth="1">
                     <IfFileName glob="conduit-*.log.gz">
                         <IfAny>
                             <IfLastModified age="7d"/>
