@@ -47,7 +47,7 @@ class WorkflowCapIntegrationTest {
         User u = userRepository.saveAndFlush(
                 User.builder().email("cap-" + UUID.randomUUID() + "@example.test").build());
         TestUsers.markVerified(userRepository, u);
-        return tokenIssuer.issue(u.getId());
+        return tokenIssuer.issue(u);
     }
 
     private ResultActions create(String token) throws Exception {

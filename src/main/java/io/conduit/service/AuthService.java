@@ -119,7 +119,7 @@ public class AuthService {
         if (hash == null || !matches) {
             throw new InvalidCredentialsException();
         }
-        return TokenResponse.bearer(tokenIssuer.issue(user.get().getId()), tokenIssuer.ttlSeconds());
+        return TokenResponse.bearer(tokenIssuer.issue(user.get()), tokenIssuer.ttlSeconds());
     }
 
     // Postgres UNIQUE is case-sensitive (unlike MySQL's default collation), so we store one canonical form.

@@ -29,6 +29,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
 
+    // Only the number, not the whole user: this runs on every JWT request.
+    @Query("select u.tokenVersion from User u where u.id = :id")
+    Optional<Integer> findTokenVersionById(@Param("id") Long id);
+
     // COALESCE keeps the first verification time if the user was verified before.
     // updatedAt is set by hand because a bulk update skips @UpdateTimestamp.
     @Modifying

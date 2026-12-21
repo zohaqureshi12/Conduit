@@ -13,7 +13,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +29,7 @@ import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -91,7 +96,7 @@ class ApiSecurityIntegrationTest {
         User user = createUser();
         // Issued 2 hours ago with a 1 hour lifetime -> expired 1 hour ago (well past the 60 s clock skew).
         Clock twoHoursAgo = Clock.fixed(Instant.now().minus(Duration.ofHours(2)), ZoneOffset.UTC);
-        String expired = new TokenIssuer(jwtEncoder, jwtProperties, twoHoursAgo).issue(user.getId());
+        String expired = new TokenIssuer(jwtEncoder, jwtProperties, twoHoursAgo).issue(user);
 
         getMe(expired).andExpect(status().isUnauthorized());
     }
@@ -101,7 +106,7 @@ class ApiSecurityIntegrationTest {
         User user = createUser();
         JwtProperties otherProps = new JwtProperties("a-completely-different-secret-of-40-bytes", Duration.ofHours(1));
         JwtEncoder otherEncoder = new JwtConfig(otherProps).jwtEncoder();
-        String forged = new TokenIssuer(otherEncoder, otherProps, Clock.systemUTC()).issue(user.getId());
+        String forged = new TokenIssuer(otherEncoder, otherProps, Clock.systemUTC()).issue(user);
 
         getMe(forged).andExpect(status().isUnauthorized());
     }
@@ -123,13 +128,52 @@ class ApiSecurityIntegrationTest {
     @Test
     void tokenForDeletedUserGives401() throws Exception {
         User user = createUser();
-        String token = tokenIssuer.issue(user.getId());
+        String token = tokenIssuer.issue(user);
         userRepository.delete(user);
         userRepository.flush();
 
         getMe(token)
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("invalid_token"));
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("invalid_token")));
+    }
+
+    @Test
+    void tokenWithAnOldVersionGives401AndANewOneWorks() throws Exception {
+        User user = createUser();
+        String oldToken = tokenIssuer.issue(user);
+        getMe(oldToken).andExpect(status().isOk());
+
+        user.setTokenVersion(user.getTokenVersion() + 1);
+        userRepository.saveAndFlush(user);
+
+        getMe(oldToken)
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("invalid_token")));
+        getMe(tokenIssuer.issue(user)).andExpect(status().isOk());
+    }
+
+    // Correctly signed by us, but not something TokenIssuer would produce. The first case is every JWT
+    // issued before the "tv" claim existed.
+    @Test
+    void signedTokenWithoutVersionOrWithBadClaimsGives401() throws Exception {
+        String userId = createUser().getId().toString();
+
+        getMe(signed(userId, null)).andExpect(status().isUnauthorized());
+        getMe(signed(userId, "0")).andExpect(status().isUnauthorized()); // text, not a number
+        getMe(signed("not-a-number", 0)).andExpect(status().isUnauthorized());
+        getMe(signed(userId, 0)).andExpect(status().isOk()); // proves the helper builds usable tokens
+    }
+
+    private String signed(String subject, Object version) {
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
+                .subject(subject)
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plus(Duration.ofHours(1)));
+        if (version != null) {
+            claims.claim("tv", version);
+        }
+        return jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).build(), claims.build())).getTokenValue();
     }
 
     // --- success case ---
@@ -138,7 +182,7 @@ class ApiSecurityIntegrationTest {
     void validTokenReturnsCallersIdAndEmail() throws Exception {
         User user = createUser();
 
-        getMe(tokenIssuer.issue(user.getId()))
+        getMe(tokenIssuer.issue(user))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(user.getId()))
                 .andExpect(jsonPath("$.email").value(user.getEmail()))

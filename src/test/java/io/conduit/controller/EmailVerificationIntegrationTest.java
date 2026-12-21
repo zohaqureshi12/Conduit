@@ -1,6 +1,7 @@
 package io.conduit.controller;
 
 import io.conduit.dto.RegisterRequest;
+import io.conduit.repository.UserRepository;
 import io.conduit.security.ApiKeyAuthenticationFilter;
 import io.conduit.security.ApiKeys;
 import io.conduit.security.RandomTokens;
@@ -76,6 +77,8 @@ class EmailVerificationIntegrationTest {
     private AuthService authService;
     @Autowired
     private TokenIssuer tokenIssuer;
+    @Autowired
+    private UserRepository userRepository;
     @Autowired
     private PlatformTransactionManager transactionManager;
     @MockitoBean
@@ -313,8 +316,8 @@ class EmailVerificationIntegrationTest {
     }
 
     private MockHttpServletRequestBuilder withJwt(MockHttpServletRequestBuilder request) {
-        Long userId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
-        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenIssuer.issue(userId));
+        String jwt = tokenIssuer.issue(userRepository.findByEmail(email).orElseThrow());
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt);
     }
 
     private static MockHttpServletRequestBuilder withKey(MockHttpServletRequestBuilder request, String apiKey) {

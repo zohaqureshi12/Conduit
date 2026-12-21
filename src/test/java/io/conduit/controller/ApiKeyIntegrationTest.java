@@ -55,7 +55,7 @@ class ApiKeyIntegrationTest {
     void createUser() {
         user = userRepository.saveAndFlush(
                 User.builder().email("key-" + UUID.randomUUID() + "@example.test").build());
-        jwt = tokenIssuer.issue(user.getId());
+        jwt = tokenIssuer.issue(user);
     }
 
     private ResultActions withJwt(MockHttpServletRequestBuilder request) throws Exception {

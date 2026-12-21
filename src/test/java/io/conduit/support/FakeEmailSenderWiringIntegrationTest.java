@@ -1,5 +1,6 @@
 package io.conduit.support;
 
+import io.conduit.mail.EmailExecutorConfig;
 import io.conduit.mail.EmailSender;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -7,6 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
+import org.springframework.core.task.SyncTaskExecutor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -24,11 +27,20 @@ class FakeEmailSenderWiringIntegrationTest {
     private EmailSender emailSender;
     @Autowired
     private FakeEmailSender fakeEmailSender;
+    @Autowired
+    private ApplicationContext context;
 
     @Test
     @Order(1)
     void injectedEmailSenderIsTheFake() {
         assertThat(emailSender).isSameAs(fakeEmailSender);
+    }
+
+    // If this fails, tests would check the fake before a background thread has sent the email.
+    @Test
+    @Order(1)
+    void emailsAreSentSynchronouslyInTests() {
+        assertThat(context.getBean(EmailExecutorConfig.EMAIL_EXECUTOR)).isInstanceOf(SyncTaskExecutor.class);
     }
 
     @Test

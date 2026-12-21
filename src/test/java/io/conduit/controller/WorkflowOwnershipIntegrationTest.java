@@ -62,7 +62,7 @@ class WorkflowOwnershipIntegrationTest {
         User u = userRepository.saveAndFlush(
                 User.builder().email(prefix + "-" + UUID.randomUUID() + "@example.test").build());
         TestUsers.markVerified(userRepository, u);
-        return tokenIssuer.issue(u.getId());
+        return tokenIssuer.issue(u);
     }
 
     private ResultActions as(String token, MockHttpServletRequestBuilder request, Map<String, Object> body)

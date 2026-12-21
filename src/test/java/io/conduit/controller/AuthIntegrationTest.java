@@ -142,6 +142,7 @@ class AuthIntegrationTest {
 
         Jwt jwt = jwtDecoder.decode(JsonPath.read(body, "$.accessToken"));
         assertThat(jwt.getSubject()).isEqualTo(userId.toString());
+        assertThat(jwt.<Number>getClaim("tv").intValue()).isZero();
         assertThat(jwt.getHeaders()).containsEntry("alg", "HS256");
         assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isEqualTo(Duration.ofHours(1));
     }

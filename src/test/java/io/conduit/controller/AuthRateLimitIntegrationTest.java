@@ -110,7 +110,7 @@ class AuthRateLimitIntegrationTest {
 
     private ResultActions resend(User user) throws Exception {
         return mockMvc.perform(post("/api/auth/resend-verification")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenIssuer.issue(user.getId())));
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenIssuer.issue(user)));
     }
 
     // 429, Retry-After in whole seconds, and exactly the /api ApiError shape. Returns the body.

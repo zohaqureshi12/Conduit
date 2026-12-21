@@ -55,7 +55,7 @@ class WorkflowRotateTokenIntegrationTest {
         User u = userRepository.saveAndFlush(
                 User.builder().email(prefix + "-" + UUID.randomUUID() + "@example.test").build());
         TestUsers.markVerified(userRepository, u);
-        return tokenIssuer.issue(u.getId());
+        return tokenIssuer.issue(u);
     }
 
     private ResultActions rotate(long id, String bearer) throws Exception {

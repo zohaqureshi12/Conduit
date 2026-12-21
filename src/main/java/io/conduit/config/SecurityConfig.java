@@ -2,6 +2,7 @@ package io.conduit.config;
 
 import io.conduit.repository.UserRepository;
 import io.conduit.security.ApiKeyAuthenticationFilter;
+import io.conduit.security.TokenVersionJwtConverter;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
 import org.springframework.boot.micrometer.metrics.actuate.endpoint.MetricsEndpoint;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
@@ -64,10 +65,12 @@ public class SecurityConfig {
                 .addFilterBefore(new ApiKeyAuthenticationFilter(userRepository, objectMapper),
                         BearerTokenAuthenticationFilter.class)
                 // Validates "Authorization: Bearer <jwt>" with our JwtDecoder bean (HS256 only).
+                // Then the converter checks the token version against the database.
                 // Missing or bad tokens get 401 + a WWW-Authenticate header from Spring's entry point.
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .bearerTokenResolver(apiOnlyBearerTokenResolver())
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(
+                                new TokenVersionJwtConverter(userRepository, jwtAuthenticationConverter()))));
         return http.build();
     }
 

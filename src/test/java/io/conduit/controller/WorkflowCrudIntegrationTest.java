@@ -61,7 +61,7 @@ class WorkflowCrudIntegrationTest {
         user = userRepository.saveAndFlush(
                 User.builder().email("wf-" + UUID.randomUUID() + "@example.test").build());
         TestUsers.markVerified(userRepository, user);
-        token = tokenIssuer.issue(user.getId());
+        token = tokenIssuer.issue(user);
     }
 
     private static Map<String, Object> validBody() {
