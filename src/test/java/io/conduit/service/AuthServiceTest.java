@@ -22,7 +22,8 @@ class AuthServiceTest {
 
     private final UserRepository userRepository = mock(UserRepository.class);
     private final AuthService authService =
-            new AuthService(userRepository, mock(PasswordEncoder.class), mock(TokenIssuer.class));
+            new AuthService(userRepository, mock(PasswordEncoder.class), mock(TokenIssuer.class),
+                    mock(EmailVerificationService.class));
 
     private static DataIntegrityViolationException violation(String constraintName) {
         return new DataIntegrityViolationException("violation",

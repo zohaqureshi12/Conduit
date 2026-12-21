@@ -32,14 +32,17 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokenIssuer;
+    private final EmailVerificationService emailVerificationService;
     // A real BCrypt hash with the same cost, compared against when the email is unknown,
     // so "no such user" takes about as long as "wrong password".
     private final String dummyHash;
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TokenIssuer tokenIssuer) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TokenIssuer tokenIssuer,
+                       EmailVerificationService emailVerificationService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenIssuer = tokenIssuer;
+        this.emailVerificationService = emailVerificationService;
         this.dummyHash = passwordEncoder.encode("timing-equaliser-not-a-real-password");
     }
 
@@ -63,6 +66,8 @@ public class AuthService {
             }
             throw e;
         }
+        // Same transaction as the insert; the email itself goes out only after the commit.
+        emailVerificationService.start(user);
         return new RegisterResponse(user.getId(), user.getEmail());
     }
 

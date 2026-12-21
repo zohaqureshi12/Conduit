@@ -6,10 +6,12 @@ import io.conduit.dto.RegisterRequest;
 import io.conduit.dto.RegisterResponse;
 import io.conduit.dto.TokenResponse;
 import io.conduit.dto.UserResponse;
+import io.conduit.dto.VerifyEmailRequest;
 import io.conduit.security.AuthRateLimiter;
 import io.conduit.security.CurrentUser;
 import io.conduit.security.TurnstileVerifier;
 import io.conduit.service.AuthService;
+import io.conduit.service.EmailVerificationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final EmailVerificationService emailVerificationService;
     private final AuthRateLimiter authRateLimiter;
     private final TurnstileVerifier turnstileVerifier;
 
@@ -48,6 +51,14 @@ public class AuthController {
     public TokenResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
         authRateLimiter.checkLogin(http.getRemoteAddr(), request.email());
         return authService.login(request);
+    }
+
+    // Public: the token from the email is the proof. POST, not GET, so a mail scanner that opens links
+    // cannot use the token up.
+    @PostMapping("/verify-email")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        emailVerificationService.verify(request.token());
     }
 
     // Spring Security has already validated the token before this runs.

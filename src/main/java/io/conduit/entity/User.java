@@ -35,6 +35,9 @@ public class User {
     @Column(name = "api_key_hash", unique = true, length = 64)
     private String apiKeyHash;
 
+    @Column(name = "email_verified_at")
+    private OffsetDateTime emailVerifiedAt; // null = not verified
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

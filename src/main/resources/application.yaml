@@ -98,6 +98,9 @@ management:
           show-components: never
 
 conduit:
+  app:
+    # Where the web pages live; links in emails start with this. Must be set in production.
+    base-url: ${APP_BASE_URL:http://localhost:3000}
   ingest:
     max-body-bytes: 1048576
   rate-limit:

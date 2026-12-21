@@ -6,7 +6,9 @@ import io.conduit.entity.Workflow;
 import io.conduit.repository.ExecutionLogRepository;
 import io.conduit.repository.UserRepository;
 import io.conduit.repository.WorkflowRepository;
+import io.conduit.security.ApiKeys;
 import io.conduit.security.TurnstileVerifier;
+import io.conduit.support.FakeEmailSender;
 import io.conduit.support.TestTurnstile;
 import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -87,6 +89,8 @@ class LogLeakIntegrationTest {
     private ExecutionLogRepository executionLogRepository;
     @Autowired
     private MeterRegistry meterRegistry;
+    @Autowired
+    private FakeEmailSender fakeEmailSender;
     // A spy (real bean, one method replaced in the race test) for the duplicate-email flow.
     @MockitoSpyBean
     private UserRepository userRepository;
@@ -299,6 +303,34 @@ class LogLeakIntegrationTest {
         assertThat(output.getAll()).contains("users_email_key");
         // ...but without pgjdbc's "Detail: Key (email)=(...)" part (logServerErrorDetail=false).
         assertThat(output.getAll()).doesNotContain("Detail:");
+        // The losing request must not send a verification email. Checked here and not in
+        // RegisterRaceIntegrationTest: that one is @Transactional, so nothing there ever commits and an
+        // after-commit email could never be sent anyway.
+        assertThat(fakeEmailSender.sentTo(email)).isEmpty();
+        assertNoMarkerAnywhere(output);
+    }
+
+    @Test
+    void registerAndVerifyEmail(CapturedOutput output) throws Exception {
+        HttpResponse<String> registered = send(post("/api/auth/register",
+                "{\"email\":\"" + email + "\",\"password\":\"" + password + "\",\"turnstileToken\":\""
+                        + TestTurnstile.DUMMY_TOKEN + "\"}"));
+        assertThat(registered.statusCode()).isEqualTo(201);
+        assertThat(registered.body()).doesNotContain(password);
+        // The 201 body contains the caller's own email on purpose, so leave it out of the marker check.
+        responses.clear();
+
+        String mailBody = fakeEmailSender.sentTo(email).getFirst().body();
+        String emailToken = mailBody.replaceAll("(?s).*token=([A-Za-z0-9_-]+).*", "$1");
+        assertThat(emailToken).hasSize(43);
+        markers.add(emailToken);
+        markers.add(ApiKeys.hash(emailToken));
+
+        String json = "{\"token\":\"" + emailToken + "\"}";
+        assertThat(send(post("/api/auth/verify-email", json)).statusCode()).isEqualTo(204);
+        assertThat(send(post("/api/auth/verify-email", json)).statusCode()).isEqualTo(400);
+        // Malformed JSON: Jackson's error message would quote the token.
+        assertThat(send(post("/api/auth/verify-email", "{\"token\":\"" + emailToken)).statusCode()).isEqualTo(400);
         assertNoMarkerAnywhere(output);
     }
 }

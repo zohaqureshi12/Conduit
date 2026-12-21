@@ -6,6 +6,7 @@ import io.conduit.exception.CaptchaFailedException;
 import io.conduit.exception.CaptchaUnavailableException;
 import io.conduit.exception.EmailTakenException;
 import io.conduit.exception.InvalidCredentialsException;
+import io.conduit.exception.InvalidEmailTokenException;
 import io.conduit.exception.InvalidTokenException;
 import io.conduit.exception.UnsafeTargetUrlException;
 import io.conduit.exception.WorkflowLimitException;
@@ -109,6 +110,13 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> captchaUnavailable(CaptchaUnavailableException e) {
         return json(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(ApiError.of("captcha_unavailable", "Bot check is temporarily unavailable, try again later"));
+    }
+
+    // One answer for unknown, used and expired links. Not "invalid_token": that code means a bad JWT (401).
+    @ExceptionHandler(InvalidEmailTokenException.class)
+    public ResponseEntity<ApiError> invalidLink(InvalidEmailTokenException e) {
+        return json(HttpStatus.BAD_REQUEST)
+                .body(ApiError.of("invalid_link", "Link is invalid or has expired"));
     }
 
     @ExceptionHandler(InvalidTokenException.class)

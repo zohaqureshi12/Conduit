@@ -52,7 +52,8 @@ public class SecurityConfig {
                         // only matches requests inside the management context when the ports differ, so it
                         // opens nothing on the main port: /actuator/** there falls to authenticated() below.
                         .requestMatchers(EndpointRequest.to(HealthEndpoint.class, MetricsEndpoint.class)).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
+                                "/api/auth/verify-email").permitAll()
                         // Managing API keys needs a logged-in user (JWT). A leaked API key must not be
                         // able to mint a new key or revoke the owner's key: API-key callers get 403.
                         .requestMatchers("/api/auth/api-key").hasAuthority(AUTH_JWT)
