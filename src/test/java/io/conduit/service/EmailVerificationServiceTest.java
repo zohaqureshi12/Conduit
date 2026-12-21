@@ -5,12 +5,14 @@ import io.conduit.entity.TokenPurpose;
 import io.conduit.entity.User;
 import io.conduit.entity.UserToken;
 import io.conduit.exception.InvalidEmailTokenException;
+import io.conduit.exception.InvalidTokenException;
 import io.conduit.mail.VerificationEmailRequested;
 import io.conduit.repository.UserRepository;
 import io.conduit.repository.UserTokenRepository;
 import io.conduit.security.ApiKeys;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Clock;
@@ -21,6 +23,8 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -81,6 +85,37 @@ class EmailVerificationServiceTest {
 
         assertThatThrownBy(() -> service.verify("raw-token")).isInstanceOf(InvalidEmailTokenException.class);
         verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void resendDeletesUnusedTokensBeforeCreatingANewOne() {
+        when(userRepository.findById(7L)).thenReturn(Optional.of(User.builder().id(7L).email(EMAIL).build()));
+
+        service.resend(7L);
+
+        // The other way round, the new token would be deleted too.
+        InOrder order = inOrder(userTokenRepository);
+        order.verify(userTokenRepository).deleteUnusedVerifyEmailTokens(7L);
+        order.verify(userTokenRepository).save(any());
+        verify(events).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void resendForAVerifiedUserDoesNothing() {
+        when(userRepository.findById(7L)).thenReturn(Optional.of(
+                User.builder().id(7L).email(EMAIL).emailVerifiedAt(NOW_UTC).build()));
+
+        service.resend(7L);
+
+        verifyNoInteractions(userTokenRepository, events);
+    }
+
+    @Test
+    void resendForADeletedUserIsRejected() {
+        when(userRepository.findById(7L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.resend(7L)).isInstanceOf(InvalidTokenException.class);
+        verifyNoInteractions(userTokenRepository, events);
     }
 
     @Test

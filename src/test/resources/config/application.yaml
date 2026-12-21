@@ -36,3 +36,5 @@ conduit:
         capacity: 1000000
       register-per-email:
         capacity: 1000000
+      resend-per-user:
+        capacity: 1000000

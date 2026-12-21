@@ -4,6 +4,7 @@ import io.conduit.dto.ApiError;
 import io.conduit.exception.AuthRateLimitedException;
 import io.conduit.exception.CaptchaFailedException;
 import io.conduit.exception.CaptchaUnavailableException;
+import io.conduit.exception.EmailNotVerifiedException;
 import io.conduit.exception.EmailTakenException;
 import io.conduit.exception.InvalidCredentialsException;
 import io.conduit.exception.InvalidEmailTokenException;
@@ -44,6 +45,12 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> workflowNotFound(WorkflowNotFoundException e) {
         return json(HttpStatus.NOT_FOUND)
                 .body(ApiError.of("workflow_not_found", "Workflow not found"));
+    }
+
+    @ExceptionHandler(EmailNotVerifiedException.class)
+    public ResponseEntity<ApiError> emailNotVerified(EmailNotVerifiedException e) {
+        return json(HttpStatus.FORBIDDEN)
+                .body(ApiError.of("email_not_verified", "Verify your email address before creating workflows"));
     }
 
     @ExceptionHandler(WorkflowLimitException.class)

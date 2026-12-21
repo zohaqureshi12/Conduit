@@ -4,6 +4,7 @@ import io.conduit.entity.TokenPurpose;
 import io.conduit.entity.User;
 import io.conduit.entity.UserToken;
 import io.conduit.exception.InvalidEmailTokenException;
+import io.conduit.exception.InvalidTokenException;
 import io.conduit.mail.VerificationEmailRequested;
 import io.conduit.repository.UserRepository;
 import io.conduit.repository.UserTokenRepository;
@@ -44,6 +45,21 @@ public class EmailVerificationService {
                 .expiresAt(OffsetDateTime.now(clock).plus(TOKEN_TTL))
                 .build());
         events.publishEvent(new VerificationEmailRequested(user.getId(), user.getEmail(), rawToken));
+    }
+
+    // Replaces the user's unused links with a new one. Does nothing if the user is already verified.
+    // Two parallel calls can leave two working links. That is harmless (same inbox, single use), and the
+    // user row is deliberately not locked: verify() locks token then user, so locking user then token
+    // here could deadlock with it.
+    @Transactional
+    public void resend(Long userId) {
+        // A valid JWT for a deleted user must not work.
+        User user = userRepository.findById(userId).orElseThrow(InvalidTokenException::new);
+        if (user.getEmailVerifiedAt() != null) {
+            return;
+        }
+        userTokenRepository.deleteUnusedVerifyEmailTokens(userId);
+        start(user);
     }
 
     // One transaction: if marking the user fails, the token is not used up either.

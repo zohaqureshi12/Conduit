@@ -1,8 +1,10 @@
 package io.conduit.controller;
 
 import io.conduit.dto.RegisterRequest;
+import io.conduit.security.ApiKeyAuthenticationFilter;
 import io.conduit.security.ApiKeys;
 import io.conduit.security.RandomTokens;
+import io.conduit.security.TokenIssuer;
 import io.conduit.security.TurnstileVerifier;
 import io.conduit.service.AuthService;
 import io.conduit.support.FakeEmailSender;
@@ -16,11 +18,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -39,6 +43,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -54,6 +59,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class EmailVerificationIntegrationTest {
 
     private static final String PASSWORD = "correct-horse-battery";
+    private static final String SAFE_URL = "https://1.1.1.1/x"; // an IP literal needs no DNS
     private static final Pattern LINK = Pattern.compile("https?://\\S+/verify-email\\?token=([A-Za-z0-9_-]{43})\\s");
 
     private final String email = "verify-" + UUID.randomUUID() + "@example.test";
@@ -68,6 +74,8 @@ class EmailVerificationIntegrationTest {
     private FakeEmailSender fakeEmailSender;
     @Autowired
     private AuthService authService;
+    @Autowired
+    private TokenIssuer tokenIssuer;
     @Autowired
     private PlatformTransactionManager transactionManager;
     @MockitoBean
@@ -169,6 +177,91 @@ class EmailVerificationIntegrationTest {
         }
     }
 
+    // ---- unverified users cannot create workflows ---------------------------------------------------
+
+    @Test
+    void creatingAWorkflowNeedsAVerifiedEmailWithJwtAndWithApiKey() throws Exception {
+        register().andExpect(status().isCreated());
+        String apiKey = ApiKeys.generate();
+        jdbc.update("UPDATE users SET api_key_hash = ? WHERE email = ?", ApiKeys.hash(apiKey), email);
+
+        assertEmailNotVerified(createWorkflow(withJwt(post("/api/workflows")), SAFE_URL));
+        assertEmailNotVerified(createWorkflow(withKey(post("/api/workflows"), apiKey), SAFE_URL));
+
+        verifyEmail(tokenFromEmail()).andExpect(status().isNoContent());
+
+        createWorkflow(withJwt(post("/api/workflows")), SAFE_URL).andExpect(status().isCreated());
+        createWorkflow(withKey(post("/api/workflows"), apiKey), SAFE_URL).andExpect(status().isCreated());
+    }
+
+    // 403 and not 400 unsafe_target_url: the SSRF check (and its DNS lookup) is never reached.
+    @Test
+    void unverifiedUserIsStoppedBeforeTheSsrfCheck() throws Exception {
+        register().andExpect(status().isCreated());
+
+        assertEmailNotVerified(createWorkflow(withJwt(post("/api/workflows")), "http://127.0.0.1/hook"));
+    }
+
+    @Test
+    void meShowsWhetherTheEmailIsVerified() throws Exception {
+        register().andExpect(status().isCreated());
+        mockMvc.perform(withJwt(get("/api/auth/me")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.emailVerified").value(false));
+
+        verifyEmail(tokenFromEmail()).andExpect(status().isNoContent());
+
+        mockMvc.perform(withJwt(get("/api/auth/me")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.emailVerified").value(true));
+    }
+
+    // ---- resend -----------------------------------------------------------------------------------
+
+    @Test
+    void resendReplacesTheOldLinkWithANewOne(CapturedOutput output) throws Exception {
+        register().andExpect(status().isCreated());
+        String oldToken = tokenFromEmail();
+
+        resend().andExpect(status().isNoContent()).andExpect(content().string(""));
+
+        assertThat(fakeEmailSender.sentTo(email)).hasSize(2);
+        String newToken = tokenFromEmail();
+        assertThat(newToken).isNotEqualTo(oldToken);
+        assertInvalidLink(verifyEmail(oldToken));
+        assertThat(emailVerifiedAt()).isNull();
+        verifyEmail(newToken).andExpect(status().isNoContent());
+        assertThat(emailVerifiedAt()).isNotNull();
+
+        assertThat(output.getAll()).doesNotContain(email)
+                .doesNotContain(oldToken).doesNotContain(ApiKeys.hash(oldToken))
+                .doesNotContain(newToken).doesNotContain(ApiKeys.hash(newToken));
+    }
+
+    @Test
+    void resendForAVerifiedUserSendsNothingAndCreatesNoToken() throws Exception {
+        register().andExpect(status().isCreated());
+        verifyEmail(tokenFromEmail()).andExpect(status().isNoContent());
+
+        resend().andExpect(status().isNoContent());
+
+        assertThat(fakeEmailSender.sentTo(email)).hasSize(1); // only the one from register
+        assertThat(tokenCount()).isOne();                     // only the used one
+    }
+
+    @Test
+    void resendWithFailingMailStillGives204(CapturedOutput output) throws Exception {
+        register().andExpect(status().isCreated());
+        fakeEmailSender.failSends(true);
+
+        resend().andExpect(status().isNoContent());
+
+        assertThat(output.getAll()).contains("Verification email not sent userId=").doesNotContain(email);
+    }
+
+    @Test
+    void resendWithoutALoginGives401() throws Exception {
+        mockMvc.perform(post("/api/auth/resend-verification")).andExpect(status().isUnauthorized());
+    }
+
     // ---- concurrency ------------------------------------------------------------------------------
 
     // Repeated because one round could pass by luck, with the two requests simply running one after the other.
@@ -208,6 +301,38 @@ class EmailVerificationIntegrationTest {
                 .content(objectMapper.writeValueAsString(body)));
     }
 
+    private ResultActions resend() throws Exception {
+        return mockMvc.perform(withJwt(post("/api/auth/resend-verification")));
+    }
+
+    private ResultActions createWorkflow(MockHttpServletRequestBuilder request, String targetUrl) throws Exception {
+        return mockMvc.perform(request
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                        Map.of("name", "verify test", "targetUrl", targetUrl, "targetType", "GENERIC"))));
+    }
+
+    private MockHttpServletRequestBuilder withJwt(MockHttpServletRequestBuilder request) {
+        Long userId = jdbc.queryForObject("SELECT id FROM users WHERE email = ?", Long.class, email);
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenIssuer.issue(userId));
+    }
+
+    private static MockHttpServletRequestBuilder withKey(MockHttpServletRequestBuilder request, String apiKey) {
+        return request.header(ApiKeyAuthenticationFilter.HEADER, apiKey);
+    }
+
+    private static void assertEmailNotVerified(ResultActions result) throws Exception {
+        result.andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("email_not_verified"))
+                .andExpect(jsonPath("$.message").value("Verify your email address before creating workflows"))
+                .andExpect(jsonPath("$.fields").isEmpty());
+    }
+
+    private int tokenCount() {
+        return jdbc.queryForObject("SELECT count(*) FROM user_tokens t JOIN users u ON u.id = t.user_id "
+                + "WHERE u.email = ?", Integer.class, email);
+    }
+
     // The same exact answer for every reason, so a caller cannot tell them apart.
     private static void assertInvalidLink(ResultActions result) throws Exception {
         result.andExpect(status().isBadRequest())
@@ -216,8 +341,9 @@ class EmailVerificationIntegrationTest {
                 .andExpect(jsonPath("$.fields").isEmpty());
     }
 
+    // From the newest email, so after a resend this is the new token.
     private String tokenFromEmail() {
-        Matcher matcher = LINK.matcher(fakeEmailSender.sentTo(email).getFirst().body());
+        Matcher matcher = LINK.matcher(fakeEmailSender.sentTo(email).getLast().body());
         assertThat(matcher.find()).as("email contains a verification link").isTrue();
         return matcher.group(1);
     }

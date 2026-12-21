@@ -6,6 +6,7 @@ import io.conduit.repository.UserRepository;
 import io.conduit.security.ApiKeyAuthenticationFilter;
 import io.conduit.security.ApiKeys;
 import io.conduit.security.TokenIssuer;
+import io.conduit.support.TestUsers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,6 +86,7 @@ class ApiKeyIntegrationTest {
 
     @Test
     void keyWorksOnWorkflowsAndMe() throws Exception {
+        TestUsers.markVerified(userRepository, user);
         String apiKey = generateKey();
 
         withKey(get("/api/auth/me"), apiKey)

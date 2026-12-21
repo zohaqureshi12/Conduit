@@ -4,6 +4,7 @@ import io.conduit.dto.WorkflowRequest;
 import io.conduit.dto.WorkflowResponse;
 import io.conduit.entity.User;
 import io.conduit.entity.Workflow;
+import io.conduit.exception.EmailNotVerifiedException;
 import io.conduit.exception.InvalidTokenException;
 import io.conduit.exception.UnsafeTargetUrlException;
 import io.conduit.exception.WorkflowLimitException;
@@ -46,7 +47,14 @@ public class WorkflowService {
 
     @Transactional
     public WorkflowResponse create(Long userId, WorkflowRequest request) {
-        // SSRF check first: it can do a DNS lookup, so keep it outside the row lock below.
+        // Before the SSRF check, so an unverified account cannot make us do DNS lookups.
+        // No lock needed: a verified user never becomes unverified again.
+        User caller = userRepository.findById(userId).orElseThrow(InvalidTokenException::new);
+        if (caller.getEmailVerifiedAt() == null) {
+            throw new EmailNotVerifiedException();
+        }
+
+        // The SSRF check can do a DNS lookup, so keep it outside the row lock below.
         requireSafeUrl(request.targetUrl());
 
         // Lock the user row so two parallel creates are counted one after the other.

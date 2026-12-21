@@ -1,11 +1,13 @@
 package io.conduit.controller;
 
 import io.conduit.repository.ExecutionLogRepository;
+import io.conduit.repository.UserRepository;
 import io.conduit.security.ApiKeys;
 import io.conduit.security.HmacVerifier;
 import io.conduit.security.SsrfValidator;
 import io.conduit.security.TurnstileVerifier;
 import io.conduit.support.TestTurnstile;
+import io.conduit.support.TestUsers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,6 +63,8 @@ class ErrorContractIntegrationTest {
     private int port;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private UserRepository userRepository;
     @Autowired
     private ObjectMapper objectMapper;
     // Not used here. Declaring the same two spies (same field names) as
@@ -209,6 +213,8 @@ class ErrorContractIntegrationTest {
 
     @Test
     void api500Unhandled(CapturedOutput output) throws Exception {
+        // Otherwise the 403 for unverified users would answer before the SSRF check is reached.
+        TestUsers.markVerified(userRepository, userRepository.findById(userId).orElseThrow());
         breakTheSsrfCheck();
 
         assertJson(createWorkflowOverApi(ANY), 500, "internal_error", "Internal error");

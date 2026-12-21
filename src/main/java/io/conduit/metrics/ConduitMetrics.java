@@ -98,7 +98,7 @@ public class ConduitMetrics {
         webhookRateLimitRejections.increment();
     }
 
-    // POST /api/auth/login and /register (per-IP and per-email limits).
+    // POST /api/auth/login and /register (per-IP and per-email limits), /resend-verification (per user).
     public void authRateLimitRejected() {
         authRateLimitRejections.increment();
     }

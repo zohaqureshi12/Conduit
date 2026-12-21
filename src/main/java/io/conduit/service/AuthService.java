@@ -74,7 +74,8 @@ public class AuthService {
     @Transactional(readOnly = true)
     public UserResponse me(Long userId) {
         return userRepository.findById(userId)
-                .map(user -> new UserResponse(user.getId(), user.getEmail()))
+                .map(user -> new UserResponse(user.getId(), user.getEmail(),
+                        user.getEmailVerifiedAt() != null))
                 // A valid token for a deleted user must not work.
                 .orElseThrow(InvalidTokenException::new);
     }

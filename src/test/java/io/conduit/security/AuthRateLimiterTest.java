@@ -34,11 +34,13 @@ class AuthRateLimiterTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     // login: 6 per minute per IP, 3 per 15 minutes per email. register: 4 per hour per IP, 2 per hour per email.
+    // resend: 3 per hour per user.
     private final AuthRateLimiter limiter = new AuthRateLimiter(new AuthRateLimitProperties(
             limit(6, Duration.ofMinutes(1)),
             limit(3, Duration.ofMinutes(15)),
             limit(4, Duration.ofHours(1)),
-            limit(2, Duration.ofHours(1))
+            limit(2, Duration.ofHours(1)),
+            limit(3, Duration.ofHours(1))
     ), clock, new ConduitMetrics(registry));
 
     private static AuthRateLimitProperties.Limit limit(int capacity, Duration period) {
@@ -146,6 +148,23 @@ class AuthRateLimiterTest {
         assertThatCode(() -> limiter.checkRegister(IP, EMAIL)).doesNotThrowAnyException();
         assertThatCode(() -> limiter.checkRegister(IP, EMAIL)).doesNotThrowAnyException();
         assertThatThrownBy(() -> limiter.checkRegister(IP, EMAIL)).isInstanceOf(AuthRateLimitedException.class);
+    }
+
+    @Test
+    void resendIsLimitedPerUserAndRefillsEvenly() {
+        for (int i = 0; i < 3; i++) {
+            assertThatCode(() -> limiter.checkResend(1L)).doesNotThrowAnyException();
+        }
+
+        Throwable thrown = catchThrowable(() -> limiter.checkResend(1L));
+        assertThat(thrown).isInstanceOf(AuthRateLimitedException.class);
+        // 3 per hour = one token every 20 minutes.
+        assertThat(((AuthRateLimitedException) thrown).retryAfterSeconds()).isEqualTo(1200);
+        assertThat(authRejections()).isEqualTo(1.0);
+        assertThatCode(() -> limiter.checkResend(2L)).doesNotThrowAnyException();
+
+        clock.advance(Duration.ofMinutes(20));
+        assertThatCode(() -> limiter.checkResend(1L)).doesNotThrowAnyException();
     }
 
     @Test

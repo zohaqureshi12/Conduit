@@ -4,6 +4,7 @@ import com.jayway.jsonpath.JsonPath;
 import io.conduit.entity.User;
 import io.conduit.repository.UserRepository;
 import io.conduit.security.TokenIssuer;
+import io.conduit.support.TestUsers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,6 +46,7 @@ class WorkflowCapIntegrationTest {
     private String newUserToken() {
         User u = userRepository.saveAndFlush(
                 User.builder().email("cap-" + UUID.randomUUID() + "@example.test").build());
+        TestUsers.markVerified(userRepository, u);
         return tokenIssuer.issue(u.getId());
     }
 

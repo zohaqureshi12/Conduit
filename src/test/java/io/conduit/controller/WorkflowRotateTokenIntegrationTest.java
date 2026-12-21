@@ -6,6 +6,7 @@ import io.conduit.entity.Workflow;
 import io.conduit.repository.UserRepository;
 import io.conduit.repository.WorkflowRepository;
 import io.conduit.security.TokenIssuer;
+import io.conduit.support.TestUsers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +54,7 @@ class WorkflowRotateTokenIntegrationTest {
     private String newUserJwt(String prefix) {
         User u = userRepository.saveAndFlush(
                 User.builder().email(prefix + "-" + UUID.randomUUID() + "@example.test").build());
+        TestUsers.markVerified(userRepository, u);
         return tokenIssuer.issue(u.getId());
     }
 

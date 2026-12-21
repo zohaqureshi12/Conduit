@@ -12,7 +12,8 @@ import java.util.Locale;
 
 // Rate limit for POST /api/auth/login and /register: one token bucket per client IP (IPv6: per /64)
 // and one per email. Both must allow the request. Every attempt counts, success or failure.
-// Called by AuthController before AuthService, so a rejected request costs no database work and no BCrypt.
+// POST /api/auth/resend-verification has one bucket per user id instead, because its caller is logged in.
+// Called by AuthController before any service, so a rejected request costs no database work and no BCrypt.
 // State is in memory: it resets on restart and is not shared between app instances.
 @Slf4j
 @Component
@@ -22,6 +23,7 @@ public class AuthRateLimiter {
     // the least useful entries. Flooding them with new emails is itself held back by the per-IP limit.
     private static final long MAX_IP_KEYS = 10_000;
     private static final long MAX_EMAIL_KEYS = 100_000;
+    private static final long MAX_USER_KEYS = 100_000;
 
     private final Clock clock;
     private final ConduitMetrics metrics;
@@ -29,6 +31,7 @@ public class AuthRateLimiter {
     private final Buckets loginPerEmail;
     private final Buckets registerPerIp;
     private final Buckets registerPerEmail;
+    private final Buckets resendPerUser;
 
     public AuthRateLimiter(AuthRateLimitProperties properties, Clock clock, ConduitMetrics metrics) {
         this.clock = clock;
@@ -37,6 +40,7 @@ public class AuthRateLimiter {
         this.loginPerEmail = new Buckets(properties.loginPerEmail(), MAX_EMAIL_KEYS);
         this.registerPerIp = new Buckets(properties.registerPerIp(), MAX_IP_KEYS);
         this.registerPerEmail = new Buckets(properties.registerPerEmail(), MAX_EMAIL_KEYS);
+        this.resendPerUser = new Buckets(properties.resendPerUser(), MAX_USER_KEYS);
     }
 
     // Throws AuthRateLimitedException when over the limit; returns normally otherwise.
@@ -46,6 +50,13 @@ public class AuthRateLimiter {
 
     public void checkRegister(String remoteAddr, String email) {
         check("register", registerPerIp, registerPerEmail, remoteAddr, email);
+    }
+
+    public void checkResend(Long userId) {
+        RateLimitDecision byUser = resendPerUser.tryConsume(userId.toString(), clock.millis());
+        if (!byUser.allowed()) {
+            reject("resend", "user", byUser);
+        }
     }
 
     private void check(String endpoint, Buckets ipBuckets, Buckets emailBuckets, String remoteAddr, String email) {

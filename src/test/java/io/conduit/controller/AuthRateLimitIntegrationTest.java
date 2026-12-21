@@ -2,6 +2,7 @@ package io.conduit.controller;
 
 import io.conduit.entity.User;
 import io.conduit.repository.UserRepository;
+import io.conduit.security.TokenIssuer;
 import io.conduit.security.TurnstileVerifier;
 import io.conduit.support.TestTurnstile;
 import org.junit.jupiter.api.Test;
@@ -49,7 +50,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "conduit.auth.rate-limit.register-per-ip.capacity=3",
         "conduit.auth.rate-limit.register-per-ip.period=1h",
         "conduit.auth.rate-limit.register-per-email.capacity=2",
-        "conduit.auth.rate-limit.register-per-email.period=1h"
+        "conduit.auth.rate-limit.register-per-email.period=1h",
+        "conduit.auth.rate-limit.resend-per-user.capacity=3",
+        "conduit.auth.rate-limit.resend-per-user.period=1h"
 })
 class AuthRateLimitIntegrationTest {
 
@@ -65,6 +68,8 @@ class AuthRateLimitIntegrationTest {
     private UserRepository userRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private TokenIssuer tokenIssuer;
     // Turnstile is not under test here: a mock's verify() does nothing, which means "pass".
     @MockitoBean
     private TurnstileVerifier turnstileVerifier;
@@ -101,6 +106,11 @@ class AuthRateLimitIntegrationTest {
 
     private ResultActions register(String ip, String email) throws Exception {
         return send("/api/auth/register", ip, email, PASSWORD, null);
+    }
+
+    private ResultActions resend(User user) throws Exception {
+        return mockMvc.perform(post("/api/auth/resend-verification")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenIssuer.issue(user.getId())));
     }
 
     // 429, Retry-After in whole seconds, and exactly the /api ApiError shape. Returns the body.
@@ -178,6 +188,23 @@ class AuthRateLimitIntegrationTest {
             register(ip, uniqueEmail()).andExpect(status().isCreated());
         }
         assertRateLimited(register(ip, uniqueEmail()));
+    }
+
+    @Test
+    void fourthResendForOneUserIs429(CapturedOutput output) throws Exception {
+        User user = userRepository.saveAndFlush(User.builder().email(uniqueEmail()).build());
+        User other = userRepository.saveAndFlush(User.builder().email(uniqueEmail()).build());
+
+        for (int i = 0; i < 3; i++) {
+            resend(user).andExpect(status().isNoContent());
+        }
+        assertRateLimited(resend(user));
+
+        // Per user, not per IP: another user from the same address is not affected.
+        resend(other).andExpect(status().isNoContent());
+        assertThat(output.getAll())
+                .contains("Auth request rate limited. endpoint=resend scope=user")
+                .doesNotContain(user.getEmail());
     }
 
     @Test

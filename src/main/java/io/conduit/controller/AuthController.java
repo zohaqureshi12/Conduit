@@ -61,6 +61,15 @@ public class AuthController {
         emailVerificationService.verify(request.token());
     }
 
+    // Needs a login (JWT or API key). Always 204, also when already verified or when the mail server is down.
+    @PostMapping("/resend-verification")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resendVerification(Authentication authentication) {
+        Long userId = CurrentUser.id(authentication);
+        authRateLimiter.checkResend(userId);
+        emailVerificationService.resend(userId);
+    }
+
     // Spring Security has already validated the token before this runs.
     @GetMapping("/me")
     public UserResponse me(Authentication authentication) {

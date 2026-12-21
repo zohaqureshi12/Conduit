@@ -4,7 +4,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
 
-// Token-bucket settings for POST /api/auth/login and /register (conduit.auth.rate-limit.*).
+// Token-bucket settings for POST /api/auth/login, /register and /resend-verification
+// (conduit.auth.rate-limit.*).
 // No defaults on purpose: every limit must be written in application.yaml, and the app refuses
 // to start if one is missing or not positive (checked here, like JwtProperties).
 @ConfigurationProperties(prefix = "conduit.auth.rate-limit")
@@ -12,7 +13,8 @@ public record AuthRateLimitProperties(
         Limit loginPerIp,
         Limit loginPerEmail,
         Limit registerPerIp,
-        Limit registerPerEmail
+        Limit registerPerEmail,
+        Limit resendPerUser
 ) {
 
     public AuthRateLimitProperties {
@@ -20,6 +22,7 @@ public record AuthRateLimitProperties(
         requirePresent(loginPerEmail, "login-per-email");
         requirePresent(registerPerIp, "register-per-ip");
         requirePresent(registerPerEmail, "register-per-email");
+        requirePresent(resendPerUser, "resend-per-user");
     }
 
     private static void requirePresent(Limit limit, String name) {

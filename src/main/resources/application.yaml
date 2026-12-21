@@ -137,3 +137,7 @@ conduit:
       register-per-email:
         capacity: 3
         period: 1h
+      # POST /api/auth/resend-verification: one bucket per logged-in user.
+      resend-per-user:
+        capacity: 3
+        period: 1h
