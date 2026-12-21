@@ -50,7 +50,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "conduit.auth.rate-limit.register-per-email.capacity=2",
         "conduit.auth.rate-limit.register-per-email.period=1h",
         "conduit.auth.rate-limit.resend-per-user.capacity=3",
-        "conduit.auth.rate-limit.resend-per-user.period=1h"
+        "conduit.auth.rate-limit.resend-per-user.period=1h",
+        "conduit.auth.rate-limit.forgot-per-ip.capacity=3",
+        "conduit.auth.rate-limit.forgot-per-ip.period=1h",
+        "conduit.auth.rate-limit.forgot-per-email.capacity=2",
+        "conduit.auth.rate-limit.forgot-per-email.period=1h",
+        "conduit.auth.rate-limit.change-password-per-user.capacity=2",
+        "conduit.auth.rate-limit.change-password-per-user.period=1h"
 })
 class RegisterTurnstileIntegrationTest {
 

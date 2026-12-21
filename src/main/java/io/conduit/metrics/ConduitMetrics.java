@@ -98,7 +98,8 @@ public class ConduitMetrics {
         webhookRateLimitRejections.increment();
     }
 
-    // POST /api/auth/login and /register (per-IP and per-email limits), /resend-verification (per user).
+    // POST /api/auth/login, /register and /forgot-password (per-IP and per-email limits),
+    // /resend-verification and /change-password (per user).
     public void authRateLimitRejected() {
         authRateLimitRejections.increment();
     }
@@ -107,7 +108,7 @@ public class ConduitMetrics {
         executionLogSaveFailures.increment();
     }
 
-    // Cloudflare Turnstile checks on POST /api/auth/register.
+    // Cloudflare Turnstile checks on POST /api/auth/register and /forgot-password.
     public void captchaPassed() {
         captchaPassed.increment();
     }

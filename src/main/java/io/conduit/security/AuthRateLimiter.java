@@ -10,9 +10,9 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.util.Locale;
 
-// Rate limit for POST /api/auth/login and /register: one token bucket per client IP (IPv6: per /64)
-// and one per email. Both must allow the request. Every attempt counts, success or failure.
-// POST /api/auth/resend-verification has one bucket per user id instead, because its caller is logged in.
+// Rate limit for POST /api/auth/login, /register and /forgot-password: one token bucket per client IP
+// (IPv6: per /64) and one per email. Both must allow the request. Every attempt counts, success or failure.
+// /resend-verification and /change-password have one bucket per user id instead: their caller is logged in.
 // Called by AuthController before any service, so a rejected request costs no database work and no BCrypt.
 // State is in memory: it resets on restart and is not shared between app instances.
 @Slf4j
@@ -32,6 +32,9 @@ public class AuthRateLimiter {
     private final Buckets registerPerIp;
     private final Buckets registerPerEmail;
     private final Buckets resendPerUser;
+    private final Buckets forgotPerIp;
+    private final Buckets forgotPerEmail;
+    private final Buckets changePasswordPerUser;
 
     public AuthRateLimiter(AuthRateLimitProperties properties, Clock clock, ConduitMetrics metrics) {
         this.clock = clock;
@@ -41,6 +44,9 @@ public class AuthRateLimiter {
         this.registerPerIp = new Buckets(properties.registerPerIp(), MAX_IP_KEYS);
         this.registerPerEmail = new Buckets(properties.registerPerEmail(), MAX_EMAIL_KEYS);
         this.resendPerUser = new Buckets(properties.resendPerUser(), MAX_USER_KEYS);
+        this.forgotPerIp = new Buckets(properties.forgotPerIp(), MAX_IP_KEYS);
+        this.forgotPerEmail = new Buckets(properties.forgotPerEmail(), MAX_EMAIL_KEYS);
+        this.changePasswordPerUser = new Buckets(properties.changePasswordPerUser(), MAX_USER_KEYS);
     }
 
     // Throws AuthRateLimitedException when over the limit; returns normally otherwise.
@@ -52,10 +58,23 @@ public class AuthRateLimiter {
         check("register", registerPerIp, registerPerEmail, remoteAddr, email);
     }
 
+    // Unknown emails count too, so a 429 says nothing about whether the account exists.
+    public void checkForgotPassword(String remoteAddr, String email) {
+        check("forgot-password", forgotPerIp, forgotPerEmail, remoteAddr, email);
+    }
+
     public void checkResend(Long userId) {
-        RateLimitDecision byUser = resendPerUser.tryConsume(userId.toString(), clock.millis());
+        checkUser("resend", resendPerUser, userId);
+    }
+
+    public void checkChangePassword(Long userId) {
+        checkUser("change-password", changePasswordPerUser, userId);
+    }
+
+    private void checkUser(String endpoint, Buckets buckets, Long userId) {
+        RateLimitDecision byUser = buckets.tryConsume(userId.toString(), clock.millis());
         if (!byUser.allowed()) {
-            reject("resend", "user", byUser);
+            reject(endpoint, "user", byUser);
         }
     }
 

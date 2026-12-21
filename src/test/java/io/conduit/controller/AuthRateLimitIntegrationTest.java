@@ -52,7 +52,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "conduit.auth.rate-limit.register-per-email.capacity=2",
         "conduit.auth.rate-limit.register-per-email.period=1h",
         "conduit.auth.rate-limit.resend-per-user.capacity=3",
-        "conduit.auth.rate-limit.resend-per-user.period=1h"
+        "conduit.auth.rate-limit.resend-per-user.period=1h",
+        "conduit.auth.rate-limit.forgot-per-ip.capacity=3",
+        "conduit.auth.rate-limit.forgot-per-ip.period=1h",
+        "conduit.auth.rate-limit.forgot-per-email.capacity=2",
+        "conduit.auth.rate-limit.forgot-per-email.period=1h",
+        "conduit.auth.rate-limit.change-password-per-user.capacity=2",
+        "conduit.auth.rate-limit.change-password-per-user.period=1h"
 })
 class AuthRateLimitIntegrationTest {
 
@@ -106,6 +112,25 @@ class AuthRateLimitIntegrationTest {
 
     private ResultActions register(String ip, String email) throws Exception {
         return send("/api/auth/register", ip, email, PASSWORD, null);
+    }
+
+    private ResultActions forgot(String ip, String email) throws Exception {
+        return mockMvc.perform(post("/api/auth/forgot-password")
+                .with(r -> {
+                    r.setRemoteAddr(ip);
+                    return r;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                        Map.of("email", email, "turnstileToken", TestTurnstile.DUMMY_TOKEN))));
+    }
+
+    private ResultActions changePassword(User user, String currentPassword) throws Exception {
+        return mockMvc.perform(post("/api/auth/change-password")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenIssuer.issue(user))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                        Map.of("currentPassword", currentPassword, "newPassword", "another-password-1"))));
     }
 
     private ResultActions resend(User user) throws Exception {
@@ -205,6 +230,40 @@ class AuthRateLimitIntegrationTest {
         assertThat(output.getAll())
                 .contains("Auth request rate limited. endpoint=resend scope=user")
                 .doesNotContain(user.getEmail());
+    }
+
+    @Test
+    void forgotPasswordIsLimitedPerEmailWhetherOrNotTheAccountExists() throws Exception {
+        String known = uniqueEmail();
+        userRepository.saveAndFlush(User.builder().email(known).build());
+
+        for (String email : new String[]{known, uniqueEmail()}) {
+            // Different IPs, so only the email limit (2) can be the one that answers.
+            forgot(newIp(), email).andExpect(status().isNoContent());
+            forgot(newIp(), email).andExpect(status().isNoContent());
+            assertRateLimited(forgot(newIp(), email));
+        }
+    }
+
+    @Test
+    void forgotPasswordIsLimitedPerIp() throws Exception {
+        String ip = newIp();
+
+        for (int i = 0; i < 3; i++) {
+            forgot(ip, uniqueEmail()).andExpect(status().isNoContent());
+        }
+        assertRateLimited(forgot(ip, uniqueEmail()));
+    }
+
+    @Test
+    void thirdChangePasswordAttemptForOneUserIs429EvenWithTheCorrectPassword() throws Exception {
+        User user = userRepository.saveAndFlush(
+                User.builder().email(uniqueEmail()).passwordHash(passwordEncoder.encode(PASSWORD)).build());
+
+        for (int i = 0; i < 2; i++) {
+            changePassword(user, "wrong-password-" + i).andExpect(status().isBadRequest());
+        }
+        assertRateLimited(changePassword(user, PASSWORD));
     }
 
     @Test

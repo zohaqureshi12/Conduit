@@ -70,7 +70,7 @@ class EmailVerificationServiceTest {
 
     @Test
     void verifyLooksUpTheHashAndMarksTheUser() {
-        when(userTokenRepository.consumeVerifyEmailToken(ApiKeys.hash("raw-token"), NOW_UTC))
+        when(userTokenRepository.consume(ApiKeys.hash("raw-token"), TokenPurpose.VERIFY_EMAIL, NOW_UTC))
                 .thenReturn(Optional.of(7L));
 
         service.verify("raw-token");
@@ -80,7 +80,7 @@ class EmailVerificationServiceTest {
 
     @Test
     void verifyWithoutAMatchingRowMarksNobody() {
-        when(userTokenRepository.consumeVerifyEmailToken(ApiKeys.hash("raw-token"), NOW_UTC))
+        when(userTokenRepository.consume(ApiKeys.hash("raw-token"), TokenPurpose.VERIFY_EMAIL, NOW_UTC))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.verify("raw-token")).isInstanceOf(InvalidEmailTokenException.class);
@@ -95,7 +95,7 @@ class EmailVerificationServiceTest {
 
         // The other way round, the new token would be deleted too.
         InOrder order = inOrder(userTokenRepository);
-        order.verify(userTokenRepository).deleteUnusedVerifyEmailTokens(7L);
+        order.verify(userTokenRepository).deleteUnused(7L, TokenPurpose.VERIFY_EMAIL);
         order.verify(userTokenRepository).save(any());
         verify(events).publishEvent(any(Object.class));
     }

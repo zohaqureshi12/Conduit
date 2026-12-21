@@ -25,9 +25,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-// Checks a Cloudflare Turnstile token with Cloudflare's siteverify API (used by POST /api/auth/register).
+// Checks a Cloudflare Turnstile token with Cloudflare's siteverify API (used by POST /api/auth/register
+// and /forgot-password).
 // Returns normally on success; otherwise throws CaptchaFailedException (400) or, when the check could
-// not be completed, CaptchaUnavailableException (503: fail closed, nobody registers without a check).
+// not be completed, CaptchaUnavailableException (503: fail closed, nobody gets through without a check).
 // The URL is fixed configuration, not user input, so the SSRF guard is not involved.
 // Writes exactly one log line per verification. Never logs the token, the secret or the IP.
 @Slf4j

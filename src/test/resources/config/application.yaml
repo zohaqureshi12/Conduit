@@ -38,3 +38,9 @@ conduit:
         capacity: 1000000
       resend-per-user:
         capacity: 1000000
+      forgot-per-ip:
+        capacity: 1000000
+      forgot-per-email:
+        capacity: 1000000
+      change-password-per-user:
+        capacity: 1000000

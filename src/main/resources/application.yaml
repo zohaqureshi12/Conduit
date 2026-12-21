@@ -141,3 +141,13 @@ conduit:
       resend-per-user:
         capacity: 3
         period: 1h
+      forgot-per-ip:
+        capacity: 5
+        period: 1h
+      forgot-per-email:
+        capacity: 3
+        period: 1h
+      # Every attempt counts, so this also limits guessing the current password.
+      change-password-per-user:
+        capacity: 5
+        period: 1h

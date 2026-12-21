@@ -58,15 +58,17 @@ public class EmailVerificationService {
         if (user.getEmailVerifiedAt() != null) {
             return;
         }
-        userTokenRepository.deleteUnusedVerifyEmailTokens(userId);
+        userTokenRepository.deleteUnused(userId, TokenPurpose.VERIFY_EMAIL);
         start(user);
     }
 
     // One transaction: if marking the user fails, the token is not used up either.
+    // Locks token then user, the opposite of PasswordService: see the lock order comment there.
     @Transactional
     public void verify(String rawToken) {
         OffsetDateTime now = OffsetDateTime.now(clock);
-        Long userId = userTokenRepository.consumeVerifyEmailToken(ApiKeys.hash(rawToken), now)
+        Long userId = userTokenRepository
+                .consume(ApiKeys.hash(rawToken), TokenPurpose.VERIFY_EMAIL, now)
                 .orElseThrow(InvalidEmailTokenException::new);
         userRepository.markEmailVerified(userId, now);
     }

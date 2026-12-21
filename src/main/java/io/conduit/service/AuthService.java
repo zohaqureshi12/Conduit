@@ -108,8 +108,7 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public TokenResponse login(LoginRequest request) {
-        // Over BCrypt's byte limit can never match a stored password; reject before hashing.
-        if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
+        if (exceedsBcryptLimit(request.password())) {
             throw new InvalidCredentialsException();
         }
         Optional<User> user = userRepository.findByEmail(normalise(request.email()));
@@ -122,8 +121,18 @@ public class AuthService {
         return TokenResponse.bearer(tokenIssuer.issue(user.get()), tokenIssuer.ttlSeconds());
     }
 
+    // Over BCrypt's byte limit can never match a stored password; reject before hashing.
+    private static boolean exceedsBcryptLimit(String password) {
+        return password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES;
+    }
+
+    // hash is null for users without a password (e.g. future OAuth users): nothing matches.
+    static boolean passwordMatches(PasswordEncoder encoder, String password, String hash) {
+        return hash != null && !exceedsBcryptLimit(password) && encoder.matches(password, hash);
+    }
+
     // Postgres UNIQUE is case-sensitive (unlike MySQL's default collation), so we store one canonical form.
-    private static String normalise(String email) {
+    static String normalise(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 }

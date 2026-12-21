@@ -34,13 +34,17 @@ class AuthRateLimiterTest {
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
 
     // login: 6 per minute per IP, 3 per 15 minutes per email. register: 4 per hour per IP, 2 per hour per email.
-    // resend: 3 per hour per user.
+    // resend: 3 per hour per user. forgot: 4 per hour per IP, 2 per hour per email.
+    // change password: 2 per hour per user.
     private final AuthRateLimiter limiter = new AuthRateLimiter(new AuthRateLimitProperties(
             limit(6, Duration.ofMinutes(1)),
             limit(3, Duration.ofMinutes(15)),
             limit(4, Duration.ofHours(1)),
             limit(2, Duration.ofHours(1)),
-            limit(3, Duration.ofHours(1))
+            limit(3, Duration.ofHours(1)),
+            limit(4, Duration.ofHours(1)),
+            limit(2, Duration.ofHours(1)),
+            limit(2, Duration.ofHours(1))
     ), clock, new ConduitMetrics(registry));
 
     private static AuthRateLimitProperties.Limit limit(int capacity, Duration period) {
@@ -165,6 +169,24 @@ class AuthRateLimiterTest {
 
         clock.advance(Duration.ofMinutes(20));
         assertThatCode(() -> limiter.checkResend(1L)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void forgotPasswordAndChangePasswordHaveTheirOwnBuckets() {
+        for (int i = 0; i < 2; i++) {
+            assertThatCode(() -> limiter.checkForgotPassword(IP, EMAIL)).doesNotThrowAnyException();
+            assertThatCode(() -> limiter.checkChangePassword(1L)).doesNotThrowAnyException();
+        }
+
+        assertThatThrownBy(() -> limiter.checkForgotPassword(OTHER_IP, EMAIL))
+                .isInstanceOf(AuthRateLimitedException.class);
+        assertThatThrownBy(() -> limiter.checkChangePassword(1L)).isInstanceOf(AuthRateLimitedException.class);
+
+        // Nothing else is used up: login, register, resend and other users still work.
+        allowedLogin(IP, EMAIL);
+        assertThatCode(() -> limiter.checkRegister(IP, EMAIL)).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.checkResend(1L)).doesNotThrowAnyException();
+        assertThatCode(() -> limiter.checkChangePassword(2L)).doesNotThrowAnyException();
     }
 
     @Test

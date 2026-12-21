@@ -12,6 +12,7 @@ import io.conduit.exception.InvalidTokenException;
 import io.conduit.exception.UnsafeTargetUrlException;
 import io.conduit.exception.WorkflowLimitException;
 import io.conduit.exception.WorkflowNotFoundException;
+import io.conduit.exception.WrongPasswordException;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -124,6 +125,12 @@ public class ApiExceptionHandler {
     public ResponseEntity<ApiError> invalidLink(InvalidEmailTokenException e) {
         return json(HttpStatus.BAD_REQUEST)
                 .body(ApiError.of("invalid_link", "Link is invalid or has expired"));
+    }
+
+    @ExceptionHandler(WrongPasswordException.class)
+    public ResponseEntity<ApiError> wrongPassword(WrongPasswordException e) {
+        return json(HttpStatus.BAD_REQUEST)
+                .body(ApiError.of("wrong_password", "Current password is incorrect"));
     }
 
     @ExceptionHandler(InvalidTokenException.class)

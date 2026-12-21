@@ -1,9 +1,12 @@
 package io.conduit.controller;
 
 import io.conduit.dto.ApiKeyResponse;
+import io.conduit.dto.ChangePasswordRequest;
+import io.conduit.dto.ForgotPasswordRequest;
 import io.conduit.dto.LoginRequest;
 import io.conduit.dto.RegisterRequest;
 import io.conduit.dto.RegisterResponse;
+import io.conduit.dto.ResetPasswordRequest;
 import io.conduit.dto.TokenResponse;
 import io.conduit.dto.UserResponse;
 import io.conduit.dto.VerifyEmailRequest;
@@ -12,6 +15,7 @@ import io.conduit.security.CurrentUser;
 import io.conduit.security.TurnstileVerifier;
 import io.conduit.service.AuthService;
 import io.conduit.service.EmailVerificationService;
+import io.conduit.service.PasswordService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +36,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final EmailVerificationService emailVerificationService;
+    private final PasswordService passwordService;
     private final AuthRateLimiter authRateLimiter;
     private final TurnstileVerifier turnstileVerifier;
 
@@ -68,6 +73,31 @@ public class AuthController {
         Long userId = CurrentUser.id(authentication);
         authRateLimiter.checkResend(userId);
         emailVerificationService.resend(userId);
+    }
+
+    // Public. Always 204, whether or not the email has an account. Same order of checks as register.
+    @PostMapping("/forgot-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request, HttpServletRequest http) {
+        authRateLimiter.checkForgotPassword(http.getRemoteAddr(), request.email());
+        turnstileVerifier.verify(request.turnstileToken(), http.getRemoteAddr());
+        passwordService.forgot(request.email());
+    }
+
+    // Public: the token from the email is the proof.
+    @PostMapping("/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordService.reset(request);
+    }
+
+    // Needs a login and the current password. Also logs out the JWT that was used for this call.
+    @PostMapping("/change-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changePassword(Authentication authentication, @Valid @RequestBody ChangePasswordRequest request) {
+        Long userId = CurrentUser.id(authentication);
+        authRateLimiter.checkChangePassword(userId);
+        passwordService.change(userId, request);
     }
 
     // Spring Security has already validated the token before this runs.
